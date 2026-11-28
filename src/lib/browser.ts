@@ -15,9 +15,16 @@ export type OpenResult = "tab" | "same-tab";
 export function openInNewTab(url: string): OpenResult {
   if (typeof window === "undefined") return "same-tab";
   try {
-    const opened = window.open(url, "_blank", "noopener,noreferrer");
+    // No "noopener" feature string here: per spec window.open() returns null when
+    // it is present, which is indistinguishable from a blocked popup. Sever the
+    // opener afterwards instead.
+    const opened = window.open(url, "_blank");
     if (opened) {
-      opened.opener = null;
+      try {
+        opened.opener = null;
+      } catch {
+        /* cross-origin proxy: nothing to sever */
+      }
       return "tab";
     }
   } catch {

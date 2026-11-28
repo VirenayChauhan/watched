@@ -93,8 +93,8 @@ function installFakeDom({ openReturns = null, execCommand = true } = {}) {
   };
 
   globalThis.window = {
-    open: (url) => {
-      calls.opened.push(url);
+    open: (url, target, features) => {
+      calls.opened.push({ url, target, features });
       return openReturns;
     },
     location: {
@@ -123,8 +123,17 @@ console.log("\nwatched · browser fallbacks\n");
 test("report opens in a new tab when the browser allows it", () => {
   installFakeDom({ openReturns: { opener: {} } });
   eq(openInNewTab("/report/ABC123"), "tab");
-  eq(calls.opened[0], "/report/ABC123");
+  eq(calls.opened[0].url, "/report/ABC123");
+  eq(calls.opened[0].target, "_blank");
   eq(calls.assigned.length, 0, "no in-place navigation");
+});
+
+test("the opener is severed after opening (no opener feature string, which returns null)", () => {
+  const handle = { opener: {} };
+  installFakeDom({ openReturns: handle });
+  eq(openInNewTab("/report/ABC123"), "tab");
+  eq(calls.opened[0].features, undefined, "window.open called without a features string");
+  eq(handle.opener, null, "opener severed");
 });
 
 test("popup-blocked iframe: the report opens in place instead of doing nothing", () => {
@@ -220,7 +229,7 @@ await testAsync("network failure opens the export URL so the data is still reach
     throw new TypeError("Failed to fetch");
   };
   eq(await downloadFromHref("/api/sessions/QYT47Q/export?format=json", "x.json"), "opened");
-  eq(calls.opened[0], "/api/sessions/QYT47Q/export?format=json");
+  eq(calls.opened[0].url, "/api/sessions/QYT47Q/export?format=json");
 });
 
 test("embedding is detected so the UI can warn about preview limits", () => {

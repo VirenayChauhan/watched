@@ -1,5 +1,16 @@
 import { useState } from "react";
-import { BRAND, CTA_LIGHT, HEADLINE_LINES, LABELS, LEDE, MANIFESTO, NAV } from "./content";
+import {
+  BRAND,
+  CTA_LIGHT,
+  CTA_LIGHT_HREF,
+  DESKTOP,
+  FOOTNOTE,
+  HEADLINE_LINES,
+  LABELS,
+  LEDE,
+  MANIFESTO,
+  NAV,
+} from "./content";
 import { OrbCanvas } from "./OrbCanvas";
 import { useScrollProgress } from "./useScrollProgress";
 
@@ -44,7 +55,7 @@ export default function App() {
   };
 
   return (
-    <div className="ris" data-scrolled={scrolled}>
+    <div className="site" data-scrolled={scrolled}>
       <OrbCanvas className="orb--stage" />
       <div className="aura" aria-hidden="true" />
       <div className="vignette" aria-hidden="true" />
@@ -59,14 +70,23 @@ export default function App() {
 
         <nav className="nav" aria-label="Primary">
           {NAV.map((item) => (
-            <a key={item} href="#how">
-              {item}
+            <a
+              key={item.label}
+              href={item.href}
+              {...(item.external ? { target: "_blank", rel: "noreferrer noopener" } : {})}
+            >
+              {item.label}
             </a>
           ))}
         </nav>
 
         <div className="actions">
-          <a className="cta-light" href="#demo">
+          <a
+            className="cta-light"
+            href={CTA_LIGHT_HREF}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
             {CTA_LIGHT}
           </a>
           <button
@@ -110,12 +130,31 @@ export default function App() {
           </span>
         </section>
 
-        <section className="panel panel--manifesto" id="demo">
+        <section className="panel panel--manifesto" id="speed">
           <h2 className="manifesto-title">{MANIFESTO.title}</h2>
           <p className="manifesto-body">{MANIFESTO.body}</p>
-          <a className="cta-blue" href="#demo">
+          <a
+            className="cta-blue"
+            href={MANIFESTO.href}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
             {MANIFESTO.cta}
           </a>
+        </section>
+
+        <section className="panel panel--desktop" id="desktop">
+          <h2 className="manifesto-title">{DESKTOP.title}</h2>
+          <p className="manifesto-body">{DESKTOP.body}</p>
+          <a
+            className="cta-blue cta-blue--quiet"
+            href={DESKTOP.href}
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            {DESKTOP.cta}
+          </a>
+          <p className="footnote">{FOOTNOTE}</p>
         </section>
       </main>
     </div>

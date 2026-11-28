@@ -4,7 +4,7 @@ Two independent pages in one Vite app.
 
 | Route | Page |
 | --- | --- |
-| `/` | **RIS** — dark, scroll-driven hero: an icosphere canvas behind pinned type, a glowing shell, a lattice, and a manifesto |
+| `/` | **Watched** — dark, scroll-driven hero: an icosphere canvas behind pinned type, a glowing shell, a lattice, and the pitch |
 | `/marketeam.html` | **Marketeam** — light marketing-talent hero: typewriter headline, orbiting avatars, logo ticker |
 
 ```bash
@@ -17,26 +17,28 @@ npm run test:orb # the sphere geometry checks on their own
 
 ---
 
-# RIS page
+# Watched page
 
 ## How it works
 
 One `<canvas>` fixed behind everything, two 100vh panels in front, and a single
 CSS variable.
 
-- `src/ris/OrbCanvas.tsx` builds an icosphere (order 2: 162 vertices, 480
+- `src/site/OrbCanvas.tsx` builds an icosphere (order 2: 162 vertices, 480
   edges), adds 540 sparks just off the shell, rotates it, projects it with a
   weak perspective, and draws it additive: warm core → depth-bucketed mesh →
   nodes → a breathing glowing shell that arrives with the scroll.
-- `src/ris/sphere.ts` is the geometry with no DOM in it, so it is testable —
+- `src/site/sphere.ts` is the geometry with no DOM in it, so it is testable —
   `npm run test:orb` asserts unit vertices, deduped edges, a closed surface
   (every edge shared by exactly two faces) and deterministic dust.
-- `src/ris/useScrollProgress.ts` writes `--p` (0 → 1 over ~0.92 viewports) onto
+- `src/site/useScrollProgress.ts` writes `--p` (0 → 1 over ~0.92 viewports) onto
   `<html>`. Opacity, drift and the header swap are `calc()` on that variable,
   so scrolling never re-renders React — the only state is one boolean for the
   like pill crossing.
-- `src/ris/content.ts` holds every string: headline lines, lede, manifesto, nav,
-  and the instrument labels around the orb.
+- `src/site/content.ts` holds every string — headline lines, lede, all three
+  panels, nav (with the absolute URLs into the deployed app), the instrument
+  labels around the orb, and the honest-limit footnote. Rewriting the page for
+  a different product is one file.
 
 ## Scroll states
 
@@ -45,7 +47,20 @@ CSS variable.
 | 0 | orb at rest, headline solid, white "Book a demo" slab, subcopy at the foot |
 | 0.2 | white slab fades out, the `77 ♥` pill fades in, labels start dropping away |
 | 0.1–0.42 | the glowing shell draws itself around the orb as it grows |
-| 1 | mesh fills the frame, headline is a 6% ghost behind the manifesto |
+| 1 | mesh fills the frame, headline is a 6% ghost behind the panels |
+
+## The three panels
+
+1. **The hook** — "A screen that blurs itself before anyone reads it." with the
+   lede explaining that faces are counted, never identified.
+2. **The claim** — ~300 ms from a second face to a blurred document, and the
+   audit trail that keeps counts and timestamps instead of pixels.
+3. **The ceiling** — the web build shields one tab, the desktop app covers the
+   display, plus the footnote a judge will ask about: phone cameras, mirrors and
+   screenshots still see the screen.
+
+Every call to action points at the deployed app
+(`https://watched-zeta.vercel.app/guard`), not at a `#` anchor.
 
 `prefers-reduced-motion` renders a single static frame and turns off smooth
 scrolling.

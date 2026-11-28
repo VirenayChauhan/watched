@@ -42,7 +42,7 @@ a {
   color: inherit;
 }
 
-.ris {
+.site {
   position: relative;
   min-height: 100vh;
   background: #050507;
@@ -198,12 +198,12 @@ a {
   transition: opacity 0.3s ease, background 0.2s ease;
 }
 
-.ris[data-scrolled="true"] .cta-light {
+.site[data-scrolled="true"] .cta-light {
   opacity: 0;
   pointer-events: none;
 }
 
-.ris[data-scrolled="true"] .like {
+.site[data-scrolled="true"] .like {
   opacity: 1;
   pointer-events: auto;
 }
@@ -312,8 +312,38 @@ main {
   color: rgba(255, 255, 255, 0.32);
 }
 
-.panel--manifesto {
+.panel--manifesto,
+.panel--desktop {
   gap: 20px;
+}
+
+.panel--desktop {
+  padding-bottom: 6vh;
+}
+
+/* Quiet variant: the second call to action should not compete with the first. */
+.cta-blue--quiet {
+  color: #d7dbe6;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+}
+
+.cta-blue--quiet:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.footnote {
+  max-width: 560px;
+  margin: 14px 0 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.38);
+  text-wrap: pretty;
 }
 
 .manifesto-title {

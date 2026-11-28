@@ -176,7 +176,8 @@ The project is deployed on Vercel as **`watched`** (project `prj_EVhQ4CoihXpmC3X
 this branch: production URL `https://watched-zeta.vercel.app` (deployment `dpl_EFshYKjXxae2Jsw6uSaZCGPw3hc2`,
 promoted, alias assigned).
 
-Two things to know about that deployment:
+Two things to know about that deployment — both have a five-minute fix, spelled out in
+[`docs/FIXES.md`](docs/FIXES.md):
 
 1. **Deployment protection is on** for the team (`All Deployments` → Vercel Authentication), so the URL asks
    for a Vercel login. For a public demo link, turn it off in *Project → Settings → Deployment Protection*.
@@ -215,13 +216,19 @@ switches to simulation mode instead of pretending to protect you.
 ```bash
 npm run typecheck     # strict TS across app, hooks, stores
 npm run test:shield   # 8 tests for the engage/release machine (pure function)
-npm run test:ui       # 12 tests for the buttons' fallbacks (popups, clipboard, downloads)
+npm run test:ui       # 13 tests for the buttons' fallbacks (popups, clipboard, downloads)
+npm run test:store    # 12 tests for the Postgres adapter, against real Postgres (PGlite)
 npm run build         # production build
 npm run verify        # all of the above
 
 npm run dev &         # then, against the running server:
 npm run smoke         # 38 checks: schema rejection, kill switch, SSE, exports, every link
 ```
+
+`npm run test:store` runs the real Postgres adapter — real `db/schema.sql`, real SQL, real
+pg-types parsing — against PGlite behind a Neon-shaped fetch shim, including the case that
+matters: a *second process* reading the session the first one wrote. That is what makes the
+durable store trustworthy without a database or credentials.
 
 `npm run smoke` is the honest check: it asserts the frame-smuggling payload is rejected, that
 the kill switch shields the device and lands in the event log, that SSE delivers state, that the
@@ -301,9 +308,12 @@ See [`docs/DEMO.md`](docs/DEMO.md) for a 90-second stage script and the judge Q&
 | --- | --- |
 | "Camera permission was declined" | Browser blocked it, or you are inside an iframe. Open the page in its own tab and allow the camera. |
 | Console shows `simulated` | Camera is blocked and the guard fell back to simulation (probably an embedded preview). Keys 0–3 still drive the full pipeline. |
-| Session 404s on a second device | No `DATABASE_URL`: sessions live in one server process. Set the Neon string, or keep guard + monitor in the same browser instance. |
+| Session 404s on a second device | No `DATABASE_URL`: sessions live in one server process. Fix in [`docs/FIXES.md` §1](docs/FIXES.md) — then `npm run db:check` proves the database before you redeploy. |
 | Detector stuck on "warming" | `public/mediapipe/` is empty — run `npm run vendor:mediapipe` (also runs on `npm install`). |
 | Desktop app: "could not start its local server" | Run `npm run prepare:server` in `desktop/` (it builds the standalone Next server the shell boots). |
+| Report says "That report has expired" | Same cause: memory store. `npm run db:check` + add `DATABASE_URL` to Vercel ([§1](docs/FIXES.md)). |
+| The URL asks for a Vercel login | Deployment Protection is on *All Deployments* ([§2](docs/FIXES.md)). |
+| Camera blocked in the preview pane | The preview is a sandboxed iframe; open `/guard` in its own tab ([§3](docs/FIXES.md)). |
 | `phase: production` 404 on report | Codes are per-store; an in-memory restart wipes them. Postgres fixes it. |
 
 ---

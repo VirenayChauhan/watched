@@ -6,7 +6,7 @@
 
 export type Vec3 = [number, number, number];
 
-const normalize = ([x, y, z]: Vec3): Vec3 => {
+export const normalize = ([x, y, z]: Vec3): Vec3 => {
   const length = Math.hypot(x, y, z) || 1;
   return [x / length, y / length, z / length];
 };
@@ -87,4 +87,103 @@ export function buildDust(count: number): Vec3[] {
     points.push([Math.cos(a) * s * r, z * r, Math.sin(a) * s * r]);
   }
   return points;
+}
+
+/**
+ * Turn a point on the unit sphere into a point on a head.
+ *
+ * The mesh topology stays a sphere — what changes is where each vertex sits.
+ * An egg-shaped skull, a jaw that narrows toward the chin, then the features
+ * that make it legible as a face: brow, eye sockets, a nose ridge with a tip,
+ * lips. The face points toward **-z**, which is the side the camera sees.
+ *
+ * Only the front hemisphere gets the features (`front`), so the back of the
+ * head stays a smooth cranium instead of collecting a second nose.
+ */
+export function headPoint([x, y, z]: Vec3): Vec3 {
+  const WIDTH = 0.72;
+  const DEPTH = 0.8;
+
+  let px = x * WIDTH;
+  let py = y;
+  let pz = z * DEPTH;
+
+  // Jaw: below the cheeks the head narrows toward the chin.
+  const below = Math.max(0, -py);
+  px *= 1 - 0.5 * below * below;
+  pz *= 1 - 0.18 * below * below;
+
+  // Crown: a little flatter than a sphere.
+  if (py > 0) py -= 0.05 * py * py;
+
+  const front = pz < 0 ? 1 : 0;
+
+  // Brow ridge, then two sockets below it.
+  const brow = Math.exp(-(((py - 0.26) / 0.09) ** 2)) * Math.exp(-((px / 0.42) ** 2));
+  pz -= 0.05 * brow * front;
+
+  for (const socketX of [-0.26, 0.26]) {
+    const dx = (px - socketX) / 0.12;
+    const dy = (py - 0.15) / 0.09;
+    pz += 0.09 * Math.exp(-(dx * dx + dy * dy)) * front;
+  }
+
+  // Nose: a ridge down the midline that ends in a tip.
+  const nose = Math.exp(-(((px / 0.1) ** 2) + ((py / 0.17) ** 2)) * 1.5);
+  pz -= 0.3 * nose * front;
+
+  // Lips and chin.
+  const lips = Math.exp(-(((px / 0.15) ** 2) + (((py + 0.3) / 0.075) ** 2)));
+  pz -= 0.07 * lips * front;
+
+  const chin = Math.exp(-(((px / 0.22) ** 2) + (((py + 0.64) / 0.1) ** 2)));
+  pz -= 0.06 * chin * front;
+
+  return [px, py, pz];
+}
+
+/**
+ * The closed outline of a projected point cloud, as a star-shaped polygon
+ * around its centroid: bucket the points by angle, keep the furthest in each
+ * bucket, and return them in angular order.
+ *
+ * This is how the glowing contour is drawn, and it is deliberately not a
+ * hand-drawn profile — a silhouette computed from the same points that make the
+ * head cannot drift away from it, whatever the head is doing.
+ */
+export function silhouette(
+  points: Array<[number, number]>,
+  buckets = 56,
+  scale = 1,
+): Array<[number, number]> {
+  if (points.length === 0) return [];
+
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of points) {
+    cx += x;
+    cy += y;
+  }
+  cx /= points.length;
+  cy /= points.length;
+
+  const tau = Math.PI * 2;
+  const furthest = new Array<{ r: number; x: number; y: number } | null>(buckets).fill(null);
+
+  for (const [x, y] of points) {
+    const dx = x - cx;
+    const dy = y - cy;
+    const angle = (Math.atan2(dy, dx) + tau) % tau;
+    const index = Math.min(buckets - 1, Math.floor((angle / tau) * buckets));
+    const r = Math.hypot(dx, dy);
+    const held = furthest[index];
+    if (!held || r > held.r) furthest[index] = { r, x, y };
+  }
+
+  const outline: Array<[number, number]> = [];
+  for (const held of furthest) {
+    if (!held) continue;
+    outline.push([cx + (held.x - cx) * scale, cy + (held.y - cy) * scale]);
+  }
+  return outline;
 }

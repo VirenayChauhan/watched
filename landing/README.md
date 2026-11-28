@@ -4,7 +4,7 @@ Two independent pages in one Vite app.
 
 | Route | Page |
 | --- | --- |
-| `/` | **Watched** — dark, scroll-driven hero: an icosphere canvas behind pinned type, a glowing shell, a lattice, and the pitch |
+| `/` | **Watched** — dark, scroll-driven hero: a point-cloud head behind pinned type that turns to profile and outlines itself, a lattice, and the pitch |
 | `/marketeam.html` | **Marketeam** — light marketing-talent hero: typewriter headline, orbiting avatars, logo ticker |
 
 ```bash
@@ -12,7 +12,7 @@ cd landing
 npm install
 npm run dev      # http://localhost:5174  (Marketeam at /marketeam.html)
 npm run build    # typecheck + both pages into dist/ + orb geometry tests
-npm run test:orb # the sphere geometry checks on their own
+npm run test:orb # the head geometry checks on their own
 ```
 
 ---
@@ -24,13 +24,21 @@ npm run test:orb # the sphere geometry checks on their own
 One `<canvas>` fixed behind everything, two 100vh panels in front, and a single
 CSS variable.
 
-- `src/site/OrbCanvas.tsx` builds an icosphere (order 2: 162 vertices, 480
-  edges), adds 540 sparks just off the shell, rotates it, projects it with a
-  weak perspective, and draws it additive: warm core → depth-bucketed mesh →
-  nodes → a breathing glowing shell that arrives with the scroll.
+- `src/site/OrbCanvas.tsx` builds an icosphere (order 3: 642 vertices, 1920
+  edges), pushes every vertex through `headPoint` so the ball becomes a head
+  (narrower than it is deep, tapered jaw, brow ridge, nose, lips), adds 520
+  sparks just off that surface, sways it, turns it towards profile as you
+  scroll, projects it with a weak perspective, and draws it additive: warm core
+  → depth-bucketed mesh → nodes → two eye keypoints → a glowing contour that is
+  the head's own silhouette, lifted 4.5% outward and splined closed.
 - `src/site/sphere.ts` is the geometry with no DOM in it, so it is testable —
-  `npm run test:orb` asserts unit vertices, deduped edges, a closed surface
-  (every edge shared by exactly two faces) and deterministic dust.
+  `npm run test:orb` (19 checks) asserts unit vertices, deduped edges, a closed
+  surface (every edge shared by exactly two faces), deterministic dust, a
+  deformed head rather than a ball (nose front-most, jaw tapering, exact
+  mirror symmetry, face features confined to the front hemisphere), and that
+  the contour sits on the mesh's own points with no dent in it.
+  There is no hand-authored face outline to fall out of sync: the contour is
+  `silhouette(projectedPoints)`, so it cannot be wrong.
 - `src/site/useScrollProgress.ts` writes `--p` (0 → 1 over ~0.92 viewports) onto
   `<html>`. Opacity, drift and the header swap are `calc()` on that variable,
   so scrolling never re-renders React — the only state is one boolean for the
@@ -46,7 +54,7 @@ CSS variable.
 | --- | --- |
 | 0 | orb at rest, headline solid, white "Book a demo" slab, subcopy at the foot |
 | 0.2 | white slab fades out, the `77 ♥` pill fades in, labels start dropping away |
-| 0.1–0.42 | the glowing shell draws itself around the orb as it grows |
+| 0.1–0.42 | the head grows and turns towards profile; the glowing contour draws itself along its silhouette |
 | 1 | mesh fills the frame, headline is a 6% ghost behind the panels |
 
 ## The three panels

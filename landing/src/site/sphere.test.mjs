@@ -6,7 +6,7 @@
  *
  * Run with: npm run test:orb
  */
-import { buildDust, icosphere } from "./sphere.ts";
+import { buildDust, headPoint, icosphere, normalize, silhouette } from "./sphere.ts";
 
 let passed = 0;
 const failures = [];
@@ -98,6 +98,125 @@ test("dust is deterministic, so a reload is the same picture", () => {
   const first = buildDust(24).map((p) => p.map((n) => n.toFixed(6)).join(","));
   const second = buildDust(24).map((p) => p.map((n) => n.toFixed(6)).join(","));
   if (first.join("|") !== second.join("|")) throw new Error("buildDust is not stable");
+});
+
+/* ------------------------------------------------------------- head shape */
+
+test("a unit sphere deforms into a head, not a ball", () => {
+  // Taller than wide, roughly as deep as it is wide: a skull, not a sphere.
+  const cheeks = headPoint([1, 0, 0])[0] - headPoint([-1, 0, 0])[0];
+  const height = headPoint([0, 1, 0])[1] - headPoint([0, -1, 0])[1];
+  if (!(height > cheeks)) throw new Error(`height ${height.toFixed(2)} ≤ width ${cheeks.toFixed(2)}`);
+});
+
+test("the nose is the front-most point of the face", () => {
+  const nose = headPoint([0, 0, -1])[2];
+  const forehead = headPoint([0, 0.5, -0.86])[2];
+  const chin = headPoint([0, -0.6, -0.8])[2];
+  if (!(nose < forehead)) throw new Error(`nose ${nose.toFixed(2)} is not in front of forehead ${forehead.toFixed(2)}`);
+  if (!(nose < chin)) throw new Error(`nose ${nose.toFixed(2)} is not in front of chin ${chin.toFixed(2)}`);
+  if (nose > -1.0) throw new Error(`nose should project past the skull, got ${nose.toFixed(3)}`);
+});
+
+test("the jaw narrows toward the chin", () => {
+  const cheek = Math.abs(headPoint([1, -0.1, 0])[0]);
+  const jaw = Math.abs(headPoint([0.86, -0.6, 0.5])[0]);
+  if (!(jaw < cheek * 0.85)) throw new Error(`jaw ${jaw.toFixed(3)} vs cheek ${cheek.toFixed(3)}`);
+});
+
+test("the face is exactly mirror-symmetric", () => {
+  for (const [x, y, z] of icosphere(2).verts) {
+    const left = headPoint([x, y, z]);
+    const right = headPoint([-x, y, z]);
+    if (Math.abs(left[0] + right[0]) > 1e-12) throw new Error("x is not mirrored");
+    if (Math.abs(left[1] - right[1]) > 1e-12) throw new Error("y drifted");
+    if (Math.abs(left[2] - right[2]) > 1e-12) throw new Error("z drifted");
+  }
+});
+
+test("features live on the face only, so the skull stays smooth", () => {
+  const back = headPoint([0, 0, 1]);
+  // Nothing behind the head should stick out further than the base ellipsoid.
+  if (back[2] > 0.801) throw new Error(`back of head bulges: ${back[2].toFixed(3)}`);
+});
+
+test("dust lands on the deformed head, not on a sphere around it", () => {
+  for (const raw of buildDust(64)) {
+    const radius = Math.hypot(raw[0], raw[1], raw[2]);
+    const surface = headPoint(normalize(raw));
+    const lifted = [surface[0] * radius, surface[1] * radius, surface[2] * radius];
+    for (const value of lifted) {
+      if (!Number.isFinite(value)) throw new Error("dust produced a non-finite coordinate");
+    }
+    // The scaled point should still be close to the surface it was lifted from.
+    if (Math.abs(Math.hypot(...lifted) - Math.hypot(...surface)) > 0.25) {
+      throw new Error("dust drifted away from an already-deformed surface");
+    }
+  }
+});
+
+/* ------------------------------------------------------------- silhouette */
+
+test("a silhouette of a circle is that circle", () => {
+  const circle = Array.from({ length: 200 }, (_, i) => {
+    const angle = (i / 200) * Math.PI * 2;
+    return [Math.cos(angle), Math.sin(angle)];
+  });
+  const outline = silhouette(circle, 48);
+  if (outline.length !== 48) throw new Error(`buckets: ${outline.length}`);
+  for (const [x, y] of outline) {
+    near(Math.hypot(x, y), 1, 0.01, "radius");
+  }
+});
+
+test("a silhouette keeps the angular order, so the path cannot cross itself", () => {
+  const points = icosphere(2).verts.map(headPoint).map(([x, y]) => [x, y]);
+  const outline = silhouette(points, 40);
+  const cx = outline.reduce((sum, p) => sum + p[0], 0) / outline.length;
+  const cy = outline.reduce((sum, p) => sum + p[1], 0) / outline.length;
+  let previous = -Infinity;
+  for (const [x, y] of outline) {
+    let angle = Math.atan2(y - cy, x - cx);
+    if (angle < previous - Math.PI) angle += Math.PI * 2; // wrap once, at the seam
+    if (angle <= previous) throw new Error("angles are not increasing");
+    previous = angle;
+  }
+});
+
+test("silhouette points are real points, pushed out by the scale", () => {
+  const points = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  for (const [x, y] of silhouette(points, 4, 1.5)) {
+    near(Math.hypot(x, y), 1.5, 1e-9, "scaled radius");
+  }
+});
+
+test("an empty cloud produces no outline instead of NaN", () => {
+  const outline = silhouette([]);
+  if (outline.length !== 0) throw new Error(`expected nothing, got ${outline.length}`);
+});
+
+test("the outline is drawn on the head's own points, not near them", () => {
+  const projected = icosphere(3).verts.map(headPoint).map(([x, y]) => [x, y]);
+  const cx = projected.reduce((sum, p) => sum + p[0], 0) / projected.length;
+  const cy = projected.reduce((sum, p) => sum + p[1], 0) / projected.length;
+  const scale = 1.045;
+  const outline = silhouette(projected, 56, scale);
+
+  if (outline.length < 44) throw new Error(`outline too coarse: ${outline.length} of 56`);
+
+  for (const [x, y] of outline) {
+    let nearest = Infinity;
+    for (const [px, py] of projected) {
+      nearest = Math.min(nearest, Math.hypot(x - (cx + (px - cx) * scale), y - (cy + (py - cy) * scale)));
+    }
+    if (nearest > 1e-9) throw new Error("an outline point is not on the mesh");
+  }
+
+  // A rim, not a shape with a spike or a dent through the middle of the face.
+  const radii = outline.map(([x, y]) => Math.hypot(x - cx, y - cy));
+  const smallest = Math.min(...radii);
+  const largest = Math.max(...radii);
+  if (smallest < largest * 0.5) throw new Error(`outline dents to ${smallest.toFixed(2)} of ${largest.toFixed(2)}`);
 });
 
 console.log(

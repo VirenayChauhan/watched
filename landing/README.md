@@ -1,4 +1,58 @@
-# Marketeam — landing page
+# Landing pages
+
+Two independent pages in one Vite app.
+
+| Route | Page |
+| --- | --- |
+| `/` | **RIS** — dark, scroll-driven hero: an icosphere canvas behind pinned type, a glowing shell, a lattice, and a manifesto |
+| `/marketeam.html` | **Marketeam** — light marketing-talent hero: typewriter headline, orbiting avatars, logo ticker |
+
+```bash
+cd landing
+npm install
+npm run dev      # http://localhost:5174  (Marketeam at /marketeam.html)
+npm run build    # typecheck + both pages into dist/ + orb geometry tests
+npm run test:orb # the sphere geometry checks on their own
+```
+
+---
+
+# RIS page
+
+## How it works
+
+One `<canvas>` fixed behind everything, two 100vh panels in front, and a single
+CSS variable.
+
+- `src/ris/OrbCanvas.tsx` builds an icosphere (order 2: 162 vertices, 480
+  edges), adds 540 sparks just off the shell, rotates it, projects it with a
+  weak perspective, and draws it additive: warm core → depth-bucketed mesh →
+  nodes → a breathing glowing shell that arrives with the scroll.
+- `src/ris/sphere.ts` is the geometry with no DOM in it, so it is testable —
+  `npm run test:orb` asserts unit vertices, deduped edges, a closed surface
+  (every edge shared by exactly two faces) and deterministic dust.
+- `src/ris/useScrollProgress.ts` writes `--p` (0 → 1 over ~0.92 viewports) onto
+  `<html>`. Opacity, drift and the header swap are `calc()` on that variable,
+  so scrolling never re-renders React — the only state is one boolean for the
+  like pill crossing.
+- `src/ris/content.ts` holds every string: headline lines, lede, manifesto, nav,
+  and the instrument labels around the orb.
+
+## Scroll states
+
+| `--p` | What you see |
+| --- | --- |
+| 0 | orb at rest, headline solid, white "Book a demo" slab, subcopy at the foot |
+| 0.2 | white slab fades out, the `77 ♥` pill fades in, labels start dropping away |
+| 0.1–0.42 | the glowing shell draws itself around the orb as it grows |
+| 1 | mesh fills the frame, headline is a 6% ghost behind the manifesto |
+
+`prefers-reduced-motion` renders a single static frame and turns off smooth
+scrolling.
+
+---
+
+# Marketeam page (`/marketeam.html`)
 
 A standalone React + Vite single-page hero: header, typewriter headline with a
 pointer cursor, four orbiting avatars rings with a 20k+ counter in the middle,

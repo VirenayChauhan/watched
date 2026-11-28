@@ -11,6 +11,16 @@ export default defineConfig({
     strictPort: true,
     allowedHosts: true,
   },
+  // Two independent pages: the RIS hero at / and the Marketeam hero at
+  // /marketeam.html. Both build into the same dist.
+  build: {
+    rollupOptions: {
+      input: {
+        index: "index.html",
+        marketeam: "marketeam.html",
+      },
+    },
+  },
   preview: {
     host: "0.0.0.0",
     port: 5174,

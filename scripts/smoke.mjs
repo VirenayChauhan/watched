@@ -161,7 +161,52 @@ async function main() {
   check("unknown codes 404 cleanly", missing.response.status === 404);
 
   const guard = await fetch(`${BASE}/guard`);
+  const guardHtml = await guard.text();
   check("guard console renders", guard.ok);
+
+  /* Every control has a live target: the buttons in the console and on the
+     report page must resolve, and downloads must arrive named. */
+
+  check(
+    "export filename is set server-side",
+    (csv.headers.get("content-disposition") ?? "").includes(`filename="watched-${code}-`),
+    csv.headers.get("content-disposition") ?? "missing",
+  );
+
+  const jsonExport = await fetch(`${BASE}/api/sessions/${code}/export?format=json`);
+  const jsonBody = await jsonExport.json();
+  check("json export parses", jsonExport.ok && jsonBody?.session?.code === code);
+  check(
+    "json export filename is set",
+    (jsonExport.headers.get("content-disposition") ?? "").includes(".json"),
+  );
+
+  check("report page serves the export buttons", /prepare|CSV|JSON/.test(reportHtml) && reportHtml.includes("download"));
+  check("report links back to a live monitor", reportHtml.includes(`/room/${code}`));
+
+  const deadReport = await fetch(`${BASE}/report/ZZZZZZ`);
+  const deadHtml = await deadReport.text();
+  check(
+    "expired report still offers a way forward",
+    deadReport.ok && /sessions this instance still remembers|Start a new session/.test(deadHtml),
+  );
+
+  // "Live monitor" and "Report" only render once a session is armed client-side,
+  // so the served HTML proves the copy control and the code slot instead.
+  check("guard console serves its copy control", guardHtml.includes("monitor link"));
+  check("guard console serves the pairing-code slot", guardHtml.includes("······"));
+
+  const roomIndex = await fetch(`${BASE}/room`);
+  const roomHtml = await roomIndex.text();
+  check("room index renders", roomIndex.ok);
+  check("room index links straight to reports", roomHtml.includes("/report/"));
+
+  const landing = await fetch(`${BASE}/`);
+  const landingHtml = await landing.text();
+  check(
+    "landing page links to real sessions",
+    landing.ok && /\/report\/(?:[2-9CDFGHJKMNPQRTVWXYZ]{6})/.test(landingHtml),
+  );
 
   console.log(`\n${passed} checks passed, ${failures.length} failed`);
   if (failures.length > 0) {

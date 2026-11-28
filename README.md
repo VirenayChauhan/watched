@@ -215,16 +215,24 @@ switches to simulation mode instead of pretending to protect you.
 ```bash
 npm run typecheck     # strict TS across app, hooks, stores
 npm run test:shield   # 8 tests for the engage/release machine (pure function)
+npm run test:ui       # 12 tests for the buttons' fallbacks (popups, clipboard, downloads)
 npm run build         # production build
-npm run verify        # all three of the above
+npm run verify        # all of the above
 
 npm run dev &         # then, against the running server:
-npm run smoke         # 27 checks: schema rejection, kill switch, SSE, exports, pages
+npm run smoke         # 38 checks: schema rejection, kill switch, SSE, exports, every link
 ```
 
 `npm run smoke` is the honest check: it asserts the frame-smuggling payload is rejected, that
-the kill switch shields the device and lands in the event log, that SSE delivers state, and
-that the report states zero frames uploaded.
+the kill switch shields the device and lands in the event log, that SSE delivers state, that the
+report states zero frames uploaded, and that **every link and export the interface renders
+resolves with the right status and a named filename**.
+
+`npm run test:ui` exists because "the buttons don't work" is usually the browser, not the app:
+a preview iframe drops `window.open`, `navigator.clipboard` and `<a download>` without an error.
+`src/lib/browser.ts` wraps all three with fallbacks, and this test drives them with a fake DOM —
+popup blocked → navigate in place; clipboard denied → hidden-textarea copy → otherwise show the
+code; download refused → open the export URL.
 
 ---
 

@@ -83,6 +83,9 @@ export default async function RoomIndexPage() {
                   <span className="mono muted" style={{ fontSize: 11 }}>
                     {formatClock(session.createdAt)}
                   </span>
+                  <Link className="btn btn-sm btn-ghost" href={`/report/${session.code}`}>
+                    report
+                  </Link>
                   <Link className="btn btn-sm" href={`/room/${session.code}`}>
                     monitor <ArrowRight style={{ width: 13, height: 13 }} />
                   </Link>

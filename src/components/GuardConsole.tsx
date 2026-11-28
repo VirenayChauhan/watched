@@ -29,6 +29,7 @@ import {
   type DesktopStatus,
 } from "@/lib/desktop";
 import { useGuardSession } from "@/hooks/useGuardSession";
+import { copyText, openInNewTab } from "@/lib/browser";
 import { buildDocument, type DemoDocument } from "@/lib/documents";
 import { initialMachine, stepShield, type MachineState } from "@/lib/shieldMachine";
 import { formatClock, formatDuration } from "@/lib/stats";
@@ -456,16 +457,29 @@ export function GuardConsole() {
   );
 
   const copyMonitorLink = useCallback(async () => {
-    if (!telemetry.code) return;
-    const url = `${window.location.origin}/room/${telemetry.code}`;
-    try {
-      await navigator.clipboard.writeText(url);
+    const code = telemetry.code;
+    if (!code) return;
+    const url = `${window.location.origin}/room/${code}`;
+    const copiedNow = await copyText(url);
+    if (copiedNow) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      toast("Clipboard is blocked here — copy the code instead.");
+      toast(`Monitor link copied — or type ${code} on any device.`, "warn");
+    } else {
+      // Clipboard is blocked (iframe permissions, http origin). Never leave a
+      // dead button: show the thing the user wanted.
+      toast(`Clipboard blocked here. Code is ${code} — open /room/${code} on the other device.`, "warn");
     }
   }, [telemetry.code, toast]);
+
+  const openPanel = useCallback(
+    (path: string, label: string) => {
+      if (openInNewTab(path) === "same-tab") {
+        toast(`Opened ${label} in this tab — popups are blocked in this preview.`, "warn");
+      }
+    },
+    [toast],
+  );
 
   const closeSession = useCallback(async () => {
     setEnded(true);
@@ -522,16 +536,24 @@ export function GuardConsole() {
             {copied ? "copied" : "monitor link"}
           </button>
           {telemetry.code ? (
-            <Link className="btn btn-sm" href={`/room/${telemetry.code}`} target="_blank">
+            <button
+              className="btn btn-sm"
+              type="button"
+              onClick={() => openPanel(`/room/${telemetry.code}`, "the live monitor")}
+            >
               <Eye style={{ width: 14, height: 14 }} />
               Live monitor
-            </Link>
+            </button>
           ) : null}
           {telemetry.code ? (
-            <Link className="btn btn-sm btn-ghost" href={`/report/${telemetry.code}`} target="_blank">
+            <button
+              className="btn btn-sm btn-ghost"
+              type="button"
+              onClick={() => openPanel(`/report/${telemetry.code}`, "the report")}
+            >
               <Server style={{ width: 14, height: 14 }} />
               Report
-            </Link>
+            </button>
           ) : null}
           <button
             className="btn btn-sm btn-danger"

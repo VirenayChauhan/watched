@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ReportExport } from "@/components/ReportExport";
 import { SiteHeader } from "@/components/SiteHeader";
 import {
   Activity,
   ArrowRight,
   Check,
   Clock,
-  Download,
   Eye,
   Lock,
   Server,
@@ -14,7 +14,7 @@ import {
 } from "@/components/icons";
 import { normalizeCode } from "@/lib/codes";
 import { formatClock, formatDuration } from "@/lib/stats";
-import { loadSnapshot } from "@/lib/store";
+import { getStore, loadSnapshot } from "@/lib/store";
 import { EVENT_LABELS, resolvePolicy, type EventKind } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +53,7 @@ function formatDateTime(iso: string) {
 export default async function ReportPage({ params }: { params: Promise<{ code: string }> }) {
   const code = normalizeCode((await params).code);
   const snapshot = await loadSnapshot(code, 300);
+  const recent = snapshot ? [] : await getStore().listSessions(5);
 
   if (!snapshot) {
     return (
@@ -80,6 +81,23 @@ export default async function ReportPage({ params }: { params: Promise<{ code: s
                   Try another code
                 </Link>
               </div>
+
+              {recent.length > 0 ? (
+                <div className="stack" style={{ gap: 8 }}>
+                  <span className="eyebrow">sessions this instance still remembers</span>
+                  {recent.map((entry) => (
+                    <div key={entry.code} className="session-row">
+                      <span className="session-code">{entry.code}</span>
+                      <span className="dim grow" style={{ fontSize: 12.5 }}>
+                        {entry.label}
+                      </span>
+                      <Link className="btn btn-sm" href={`/report/${entry.code}`}>
+                        open report
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
@@ -128,22 +146,7 @@ export default async function ReportPage({ params }: { params: Promise<{ code: s
             </div>
           </div>
           <div className="row wrap">
-            <a
-              className="btn"
-              href={`/api/sessions/${session.code}/export?format=json`}
-              download
-            >
-              <Download style={{ width: 14, height: 14 }} />
-              JSON
-            </a>
-            <a
-              className="btn"
-              href={`/api/sessions/${session.code}/export?format=csv`}
-              download
-            >
-              <Download style={{ width: 14, height: 14 }} />
-              CSV
-            </a>
+            <ReportExport code={session.code} />
             <Link className="btn btn-primary" href="/guard">
               Arm again
               <ArrowRight style={{ width: 15, height: 15 }} />
@@ -369,14 +372,7 @@ export default async function ReportPage({ params }: { params: Promise<{ code: s
                 </span>
               </div>
               <div className="panel-body stack" style={{ gap: 8 }}>
-                <a className="btn btn-block" href={`/api/sessions/${session.code}/export?format=json`} download>
-                  <Download style={{ width: 14, height: 14 }} />
-                  download json
-                </a>
-                <a className="btn btn-block" href={`/api/sessions/${session.code}/export?format=csv`} download>
-                  <Download style={{ width: 14, height: 14 }} />
-                  download csv
-                </a>
+                <ReportExport code={session.code} block />
                 <Link className="btn btn-block btn-ghost" href={`/room/${session.code}`}>
                   <Eye style={{ width: 14, height: 14 }} />
                   reopen live monitor

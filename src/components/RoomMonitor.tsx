@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { copyText } from "@/lib/browser";
 import { Timeline } from "@/components/Timeline";
 import {
   Activity,
@@ -199,12 +200,13 @@ export function RoomMonitor({ initial }: { initial: SessionSnapshot }) {
   );
 
   const copyLink = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/room/${session.code}`);
+    const copiedNow = await copyText(`${window.location.origin}/room/${session.code}`);
+    if (copiedNow) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      flashMessage("Clipboard blocked — copy the URL from the address bar.");
+      flashMessage(`Monitor link copied — or type ${session.code} on the other device.`);
+    } else {
+      flashMessage(`Clipboard blocked here. The code is ${session.code} — open /room/${session.code} there.`);
     }
   }, [session.code, flashMessage]);
 

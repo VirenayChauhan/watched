@@ -24,6 +24,7 @@ phone — shows what happened.
 | `/room/[code]` | **The second screen.** Live face count + sparkline, shield state, incident log, policy controls, remote kill switch, pairing QR, and a literal dump of everything that monitor can see. |
 | `/report/[code]` | Post-session report: incidents, shielded time, detection→blur latency, event table, privacy receipt, JSON/CSV export. |
 | `/api/*` | The fullstack layer (see [API](#api)). |
+| `desktop/` | **The native shell.** Electron app that covers every app on the display and blocks OS screen capture — same detector, same policy, same audit trail. |
 
 Demo triggers on `/guard`: keys **0–3** simulate that many faces, **P** overrides the shield
 (logged as an incident), and the "Demo script" toggle runs a 1 → 2 → 1 face loop for a stage run.
@@ -226,16 +227,58 @@ that the report states zero frames uploaded.
 
 ---
 
+## Desktop app — the shield that actually covers your screen
+
+The browser build protects one tab; that is the honest ceiling of a web page. The native shell
+in [`desktop/`](desktop/README.md) removes it: a frameless window at screen-saver level covers
+every app on the display, clicks and keys land on the curtain instead of Slack, and
+`setContentProtection` keeps the shield out of screen recordings and screenshots on macOS and
+Windows.
+
+```bash
+cd desktop
+npm install
+npm run prepare:server   # bundle the Next server into the app (~90 MB, offline)
+npm start                # or: WATCHED_URL=http://localhost:3000 npm run dev
+npm run dist:mac         # .dmg — also dist:win, dist:linux (build on the target OS)
+```
+
+The shell is a shell, not a fork: `desktop/src/main.ts` boots the bundled Next server on a
+loopback port and loads the real `/guard` page, and the console still owns the policy and the
+telemetry. The only thing that crosses the bridge is one boolean — *is the curtain up* — which
+also drives the `data-shield` attribute in the browser build, so the two can never disagree.
+
+| | Browser | Desktop |
+| --- | --- | --- |
+| Curtain covers | this tab | every app on the display (multi-monitor aware) |
+| Screenshots / recording | captured | excluded by the OS while shielded (macOS, Windows 11/10) |
+| Input while shielded | free | blocked, with a **logged** lift |
+| Kill switch | phone monitor | phone monitor + `⌘⇧H` from anywhere |
+| Offline | needs a server | bundled server, no network, no telemetry |
+
+Platform reality (and the code enforces it): macOS → frosted glass + capture protection;
+Windows 11 ≥ 22H2 → acrylic + capture protection; Windows 10 → opaque curtain + capture
+protection; Linux → opaque curtain, **no** capture exclusion. A transparent shield on a
+compositor that cannot blur would be worse than none, so `resolveShieldMode()` downgrades it.
+A 5-minute watchdog force-lifts a shield whose camera went silent — nobody gets locked out of
+their own machine. See [`desktop/README.md`](desktop/README.md) for the full matrix, signing,
+and troubleshooting.
+
+---
+
 ## Honest limits (say these out loud)
 
-- **One tab, not the desktop.** The shield blurs the guarded page. Slack, your IDE, and native
-  apps keep rendering. This is the browser surface, done properly.
+- **In the browser it is one tab.** The deployed page blurs the guarded page only; Slack, your
+  IDE, and native apps keep rendering. The [desktop shell](desktop/README.md) covers the whole
+  display, but only that display — a second monitor it is not running on stays visible.
 - **It needs a camera pointed at the room.** No permission, no protection — the console shows
   "no eyes" rather than a false sense of safety.
 - **Counting is not identity.** Two faces means two faces. No embeddings, no recognition, no
   authentication factor.
-- **Screenshots escape.** Screen capture, a phone camera, or a mirror behind you bypasses it.
-  The shield is a speed bump with telemetry, not a vault.
+- **A phone camera escapes.** The desktop build asks the OS to exclude its curtain from screen
+  capture (macOS/Windows), but a phone pointed at the display, a mirror behind you, or a
+  capture taken after the shield lifts still bypasses it. The shield is a speed bump with
+  telemetry, not a vault.
 - **A second face is not always a threat.** The policy is a knob (`relaxed` / `balanced` /
   `strict`), and the override button exists precisely because you are the one who knows the room.
 
@@ -251,6 +294,7 @@ See [`docs/DEMO.md`](docs/DEMO.md) for a 90-second stage script and the judge Q&
 | Console shows `simulated` | Camera is blocked and the guard fell back to simulation (probably an embedded preview). Keys 0–3 still drive the full pipeline. |
 | Session 404s on a second device | No `DATABASE_URL`: sessions live in one server process. Set the Neon string, or keep guard + monitor in the same browser instance. |
 | Detector stuck on "warming" | `public/mediapipe/` is empty — run `npm run vendor:mediapipe` (also runs on `npm install`). |
+| Desktop app: "could not start its local server" | Run `npm run prepare:server` in `desktop/` (it builds the standalone Next server the shell boots). |
 | `phase: production` 404 on report | Codes are per-store; an in-memory restart wipes them. Postgres fixes it. |
 
 ---

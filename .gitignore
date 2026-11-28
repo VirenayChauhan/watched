@@ -14,6 +14,11 @@ tsconfig.tsbuildinfo
 public/mediapipe/*
 !public/mediapipe/.gitkeep
 
+# Desktop shell build output (the Electron app lives in desktop/)
+/desktop/dist
+/desktop/release
+/desktop/app-server
+
 # Local artifacts
 /tmp
 /test-results

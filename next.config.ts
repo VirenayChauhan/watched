@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // `NEXT_OUTPUT=standalone` is how desktop/scripts/prepare-server.mjs builds the
+  // server that ships inside the Electron app. Vercel and `next dev` never set it,
+  // so the web deployment output is unchanged.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+  // The desktop shell has its own node_modules (Electron, ~130 MB). It must never
+  // be traced into the server bundle.
+  outputFileTracingExcludes: {
+    "*": ["./desktop/**", "./docs/**", "./scripts/**"],
+  },
   // Dev previews are served from a proxied origin, so keep HMR/dev requests working
   // from any sandbox/preview host instead of only localhost.
   allowedDevOrigins: ["*.e2b.app", "*.arena.ai", "*.vercel.app", "localhost:3000"],

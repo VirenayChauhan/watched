@@ -1,0 +1,76 @@
+# Packaging for the native shell. `app-server/` is produced by
+# `npm run prepare:server`; without it the app starts, shows a clear error, and
+# quits, which is better than shipping a blank window.
+appId: app.watched.guard
+productName: Watched
+copyright: Watched — the screen that guards itself
+
+directories:
+  output: release
+  buildResources: assets
+
+files:
+  - dist/**/*
+  - assets/**/*
+  - package.json
+  - "!**/*.map"
+
+# The Next server stays outside the asar: it spawns as a normal Node process and
+# writes its own temp files at boot.
+extraResources:
+  - from: app-server
+    to: app-server
+    filter:
+      - "**/*"
+
+asar: true
+compression: normal
+
+mac:
+  category: public.app-category.utilities
+  icon: assets/icon.png
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: assets/entitlements.mac.plist
+  entitlementsInherit: assets/entitlements.mac.plist
+  extendInfo:
+    NSCameraUsageDescription: >-
+      Watched counts the faces in frame on this device so it can blur your screen
+      when someone walks up behind you. Frames are never recorded or uploaded.
+    NSHumanReadableCopyright: Watched
+    LSApplicationCategoryType: public.app-category.utilities
+
+win:
+  icon: assets/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+        - arm64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: Watched
+
+linux:
+  icon: assets/icon.png
+  category: Utility
+  synopsis: Blur every app on your display when someone walks up behind you
+  target:
+    - AppImage
+    - deb
+  desktop:
+    entry:
+      StartupWMClass: Watched
+      Name: Watched

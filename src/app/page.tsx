@@ -90,8 +90,9 @@ export default async function HomePage() {
             <p className="lead">
               Your webcam counts faces — never identities. The moment a second person leans
               into your frame, everything sensitive on this tab blurs, an entry lands in the
-              audit log, and a live monitor shows exactly what happened. No cloud calls. No
-              keys. The pixels never leave the device.
+              audit log, and a live monitor shows exactly what happened. In the desktop build the
+              curtain covers every app on the display instead of just this tab. No cloud calls.
+              No keys. The pixels never leave the device.
             </p>
             <div className="cta-row">
               <Link href="/guard" className="btn btn-primary btn-lg">
@@ -236,11 +237,13 @@ export default async function HomePage() {
           </div>
           <div className="limits">
             <div className="limit">
-              <h4>It blurs this tab, not your whole desktop</h4>
+              <h4>In the browser it covers this tab only</h4>
               <p>
-                The shield lives in the page. Slack, your editor, and a native payroll client
-                keep rendering. A real privacy screen is still plastic; this is the browser
-                surface, done properly.
+                The shield in this page lives in the page: Slack, your editor, and a native
+                payroll client keep rendering. The desktop build (the Electron shell in{" "}
+                <b className="mono">desktop/</b>) puts a native window at screen-saver level over
+                every app on the display. Same detector, same policy, same audit trail — and it
+                only covers the display it is running on.
               </p>
             </div>
             <div className="limit">
@@ -258,10 +261,12 @@ export default async function HomePage() {
               </p>
             </div>
             <div className="limit">
-              <h4>Screenshots are outside its reach</h4>
+              <h4>A phone camera is outside its reach</h4>
               <p>
-                Screen capture, a phone pointed at your display, or a mirror behind you all
-                bypass the blur. The shield is a speed bump with telemetry, not a vault.
+                On macOS and Windows the desktop build asks the OS to exclude the curtain from
+                screen recording and screenshots while it is up — that is OS-mediated, not
+                magic. A phone pointed at your display, a mirror behind you, or a capture taken
+                after the shield lifts still bypass it. Speed bump with telemetry, not a vault.
               </p>
             </div>
           </div>

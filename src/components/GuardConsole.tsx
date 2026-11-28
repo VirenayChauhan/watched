@@ -23,6 +23,11 @@ import {
   Users,
 } from "@/components/icons";
 import { useFaceDetector } from "@/hooks/useFaceDetector";
+import {
+  getDesktopBridge,
+  type DesktopCommand,
+  type DesktopStatus,
+} from "@/lib/desktop";
 import { useGuardSession } from "@/hooks/useGuardSession";
 import { buildDocument, type DemoDocument } from "@/lib/documents";
 import { initialMachine, stepShield, type MachineState } from "@/lib/shieldMachine";
@@ -47,6 +52,8 @@ const AUTO_SCRIPT = [
 export function GuardConsole() {
   const telemetry = useGuardSession();
   const { emit, session, connection, payloads, uploadedBytes, updateSettings } = telemetry;
+  const desktop = useMemo(() => getDesktopBridge(), []);
+  const [desktopStatus, setDesktopStatus] = useState<DesktopStatus | null>(null);
 
   const [docKind, setDocKind] = useState<DocKind>("payroll");
   const [doc, setDoc] = useState<DemoDocument | null>(null);
@@ -257,6 +264,112 @@ export function GuardConsole() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.panicSeq]);
 
+  /* --------------------------------------------------------------- native shell */
+
+  // Greet the tray and show what the shell can actually do on this OS.
+  useEffect(() => {
+    if (!desktop) return;
+    let cancelled = false;
+    void desktop
+      .getStatus()
+      .then((next) => {
+        if (!cancelled) setDesktopStatus(next);
+      })
+      .catch(() => {
+        if (!cancelled) setDesktopStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [desktop]);
+
+  /**
+   * One source of truth for the curtain: the same boolean that sets the DOM
+   * attribute also raises the native shield. Falling edge lifts it. Nothing here
+   * can blur on its own, so the browser build and the desktop build cannot drift.
+   */
+  const nativeCoveredRef = useRef(false);
+  useEffect(() => {
+    if (!desktop) return;
+    const covered = shield === "shielded" && !peeking;
+    if (covered === nativeCoveredRef.current) return;
+    nativeCoveredRef.current = covered;
+
+    if (covered) {
+      void desktop
+        .armShield({
+          active: true,
+          faces: facesRef.current,
+          sensitivity: settings.sensitivity,
+          triggerAt: policy.triggerAt,
+          responseMs: lastResponseMs ?? undefined,
+          at: new Date().toISOString(),
+          sessionCode: telemetry.code ?? undefined,
+          reason: forcedUntil > Date.now() ? "panic" : undefined,
+        })
+        .then(() => desktop.getStatus().then(setDesktopStatus).catch(() => undefined))
+        .catch(() => undefined);
+    } else {
+      void desktop.liftShield().catch(() => undefined);
+    }
+  }, [
+    desktop,
+    shield,
+    peeking,
+    settings.sensitivity,
+    policy.triggerAt,
+    lastResponseMs,
+    telemetry.code,
+    forcedUntil,
+  ]);
+
+  /** Tray menu, global shortcuts, and the native overlay can all drive the console. */
+  useEffect(() => {
+    if (!desktop) return;
+    const off = desktop.onCommand((command: DesktopCommand) => {
+      if (command.type === "panic") {
+        panicUntilRef.current = Date.now() + 9000;
+        machineRef.current = { shield: "shielded", calmSince: null };
+        setShieldState("shielded");
+        setForcedUntil(Date.now() + 9000);
+        emit({
+          kind: "panic",
+          faceCount: facesRef.current,
+          shield: "shielded",
+          message: "Kill switch pressed from the desktop app — shield pinned for 9s",
+          detail: { source: command.source, faces: facesRef.current },
+        });
+        toast("Kill switch pressed. Every app on this display is covered.", "danger");
+        return;
+      }
+
+      if (command.type === "lift") {
+        // The overlay lifted itself; log it exactly like a console override.
+        if (shieldRef.current !== "shielded") return;
+        peekUntilRef.current = Date.now() + 5000;
+        setPeeking(true);
+        applyDom(false);
+        emit({
+          kind: "manual_peek",
+          faceCount: facesRef.current,
+          shield: "shielded",
+          message: `Native shield lifted from ${command.source} — 5s override, logged`,
+          detail: { durationMs: 5000, faces: facesRef.current, source: command.source },
+        });
+        toast("Native shield lifted for 5 seconds. Logged as an incident.", "danger");
+        return;
+      }
+
+      if (command.type === "sensitivity") {
+        void updateSettings({ sensitivity: command.value });
+        return;
+      }
+
+      void desktop.getStatus().then(setDesktopStatus).catch(() => undefined);
+    });
+    return off;
+  }, [desktop, applyDom, emit, toast, updateSettings]);
+
   /* ------------------------------------------------------------- document fetch */
 
   useEffect(() => {
@@ -381,6 +494,12 @@ export function GuardConsole() {
               {telemetry.code ?? "······"}
             </b>
           </span>
+          {desktop ? (
+            <span className="pill pill-safe" title="Native shell: the shield covers every app on this display">
+              <ShieldCheck style={{ width: 12, height: 12 }} />
+              native shield
+            </span>
+          ) : null}
           <span className={`pill ${connection === "live" ? "pill-safe" : "pill-warn"}`}>
             <span className="dot live" />
             {connection === "live" ? "stream live" : connection === "offline" ? "reconnecting" : "connecting"}
@@ -697,6 +816,90 @@ export function GuardConsole() {
               </p>
             </div>
           </section>
+
+          {/* ------------------------------------------------- native shell card */}
+          {desktop && desktopStatus ? (
+            <section className="panel">
+              <div className="panel-head">
+                <span className="panel-title">
+                  <Server style={{ width: 13, height: 13 }} />
+                  native shell
+                </span>
+                <span className="pill pill-safe" style={{ fontSize: 9.5 }}>
+                  {desktopStatus.serving === "bundled" ? "runs offline" : desktopStatus.serving}
+                </span>
+              </div>
+              <div className="panel-body stack" style={{ gap: 10 }}>
+                <div className="kv">
+                  <span>curtain covers</span>
+                  <span className="v">
+                    {desktopStatus.config.coverAllDisplays
+                      ? `${desktopStatus.displays} display${desktopStatus.displays === 1 ? "" : "s"}`
+                      : "this display"}
+                  </span>
+                </div>
+                <div className="kv">
+                  <span>screen capture</span>
+                  <span
+                    className="v"
+                    style={{ color: desktopStatus.captureProtection ? "var(--mint)" : "var(--amber)" }}
+                  >
+                    {desktopStatus.captureProtection
+                      ? "blocked"
+                      : desktopStatus.captureProtectionSupported
+                        ? "off"
+                        : "not supported here"}
+                  </span>
+                </div>
+                <div className="kv">
+                  <span>blur style</span>
+                  <span className="v">{desktopStatus.shieldMode}</span>
+                </div>
+                <div className="row wrap" style={{ gap: 6 }}>
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    type="button"
+                    onClick={() => {
+                      void desktop
+                        .setConfig({ coverAllDisplays: !desktopStatus.config.coverAllDisplays })
+                        .then(() => desktop.getStatus().then(setDesktopStatus))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {desktopStatus.config.coverAllDisplays ? "one display" : "every display"}
+                  </button>
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    type="button"
+                    onClick={() => {
+                      void desktop
+                        .setConfig({ blockInput: !desktopStatus.config.blockInput })
+                        .then(() => desktop.getStatus().then(setDesktopStatus))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {desktopStatus.config.blockInput ? "input blocked" : "click-through"}
+                  </button>
+                  <button
+                    className="btn btn-sm btn-danger"
+                    type="button"
+                    onClick={() => {
+                      void desktop.panic().catch(() => undefined);
+                    }}
+                  >
+                    <ShieldCheck style={{ width: 13, height: 13 }} />
+                    shield now
+                  </button>
+                </div>
+                <p className="muted" style={{ fontSize: 11, margin: 0 }}>
+                  A native window at screen-saver level covers every app — Slack, the editor,
+                  a fullscreen video — and macOS/Windows exclude it from screen capture while it
+                  is up. It still cannot stop a phone pointed at the screen, and it counts faces,
+                  never identities.
+                </p>
+              </div>
+            </section>
+          ) : null}
 
           {/* ----------------------------------------------------- timeline card */}
           <section className="panel">

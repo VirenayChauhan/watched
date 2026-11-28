@@ -1,0 +1,313 @@
+/* The curtain itself. Full-bleed, calm, and impossible to read through. */
+
+:root {
+  --bg: #05070b;
+  --ink: #eef2f8;
+  --ink-2: #b9c2d4;
+  --muted: #7c8798;
+  --mint: #4ef0a8;
+  --red: #ff5c6c;
+  --amber: #ffb84d;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  cursor: default;
+}
+
+body {
+  display: grid;
+  place-items: center;
+}
+
+/* Frost mode: the OS is already blurring what is behind this window, so the veil
+   only has to add contrast. Curtain mode: the window is opaque and the veil adds
+   depth. Either way, nothing behind this is readable. */
+.veil {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(1200px 700px at 50% 30%, rgba(78, 240, 168, 0.06), transparent 62%),
+    radial-gradient(900px 600px at 80% 90%, rgba(138, 180, 255, 0.07), transparent 60%),
+    rgba(5, 7, 11, 0.72);
+}
+
+html[data-mode="curtain"] .veil {
+  background:
+    radial-gradient(1200px 700px at 50% 30%, rgba(78, 240, 168, 0.07), transparent 62%),
+    radial-gradient(900px 600px at 80% 90%, rgba(138, 180, 255, 0.08), transparent 60%),
+    var(--bg);
+}
+
+.grain {
+  position: fixed;
+  inset: 0;
+  opacity: 0.5;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.028) 0px,
+      rgba(255, 255, 255, 0.028) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    radial-gradient(circle at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55));
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------- the card */
+
+.card {
+  position: relative;
+  width: min(560px, calc(100vw - 80px));
+  padding: 44px 44px 30px;
+  border-radius: 24px;
+  border: 1px solid rgba(78, 240, 168, 0.28);
+  background: linear-gradient(180deg, rgba(12, 18, 22, 0.94), rgba(6, 10, 12, 0.96));
+  box-shadow:
+    0 60px 140px -50px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(78, 240, 168, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  text-align: center;
+  animation: arrive 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  -webkit-app-region: no-drag;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+.ring {
+  width: 74px;
+  height: 74px;
+  margin: 0 auto 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--mint);
+  border: 1px solid rgba(78, 240, 168, 0.42);
+  background: rgba(78, 240, 168, 0.1);
+  position: relative;
+}
+
+.ring::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  border: 1px solid rgba(78, 240, 168, 0.3);
+  animation: ring 2.6s ease-out infinite;
+}
+
+@keyframes ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.8;
+  }
+  70%,
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.ring svg {
+  width: 32px;
+  height: 32px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mint);
+  box-shadow: 0 0 0 4px rgba(78, 240, 168, 0.14);
+}
+
+h1 {
+  margin: 0 0 10px;
+  font-size: 34px;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.reason {
+  margin: 0 auto 6px;
+  max-width: 46ch;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 24px 0 22px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.metrics > div {
+  background: #090d12;
+  padding: 13px 8px;
+}
+
+.metrics dt {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.metrics dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.actions {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 550;
+  cursor: pointer;
+  border: 1px solid rgba(255, 92, 108, 0.42);
+  background: rgba(255, 92, 108, 0.12);
+  color: #ffdfe2;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn:hover {
+  background: rgba(255, 92, 108, 0.22);
+  border-color: rgba(255, 92, 108, 0.62);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+
+.btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.hint {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.foot-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(78, 240, 168, 0.3);
+  background: rgba(78, 240, 168, 0.09);
+  color: var(--mint);
+}
+
+.chip[data-off="true"] {
+  border-color: rgba(255, 184, 77, 0.32);
+  background: rgba(255, 184, 77, 0.08);
+  color: var(--amber);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+html[data-reason="panic"] .ring {
+  color: var(--amber);
+  border-color: rgba(255, 184, 77, 0.45);
+  background: rgba(255, 184, 77, 0.1);
+}
+
+html[data-reason="panic"] .dot {
+  background: var(--amber);
+  box-shadow: 0 0 0 4px rgba(255, 184, 77, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .ring::after {
+    animation: none;
+  }
+}

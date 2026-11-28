@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-mode="curtain">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'"
+    />
+    <title>Watched Shield</title>
+    <link rel="stylesheet" href="./shield.css" />
+  </head>
+  <body>
+    <div class="veil" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <main class="card" role="alertdialog" aria-live="assertive" aria-label="Screen shielded">
+      <div class="ring">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-3z" />
+          <path d="M8.8 12.2V9.9a3.2 3.2 0 016.4 0v2.3" />
+          <rect x="8.1" y="12.2" width="7.8" height="5.2" rx="1.6" />
+        </svg>
+      </div>
+
+      <p class="eyebrow">
+        <span class="dot"></span>
+        Watched · native shield
+      </p>
+      <h1 id="title">Screen shielded</h1>
+      <p class="reason" id="reason">Someone is in frame with you. Every app on this display is covered.</p>
+
+      <dl class="metrics">
+        <div>
+          <dt>faces</dt>
+          <dd id="faces">2</dd>
+        </div>
+        <div>
+          <dt>detect → cover</dt>
+          <dd id="latency">—</dd>
+        </div>
+        <div>
+          <dt>policy</dt>
+          <dd id="policy">balanced</dd>
+        </div>
+        <div>
+          <dt>displays</dt>
+          <dd id="displays">1</dd>
+        </div>
+      </dl>
+
+      <div class="actions">
+        <button id="lift" type="button" class="btn btn-danger">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z" />
+            <circle cx="12" cy="12" r="2.8" />
+          </svg>
+          Lift now — logged
+        </button>
+        <p class="hint">
+          the room is watched; lifting while someone is looking writes an incident to the audit trail
+        </p>
+      </div>
+
+      <footer>
+        <span class="foot-left">
+          <span class="chip" id="capture">capture blocked</span>
+          <span class="mono" id="session">session ······</span>
+        </span>
+        <span class="mono foot-right" id="mode">curtain</span>
+      </footer>
+    </main>
+
+    <script src="./shield.js"></script>
+  </body>
+</html>

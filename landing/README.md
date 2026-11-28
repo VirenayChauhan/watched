@@ -4,7 +4,7 @@ Two independent pages in one Vite app.
 
 | Route | Page |
 | --- | --- |
-| `/` | **Watched** — dark, scroll-driven hero: a point-cloud head behind pinned type that turns to profile and outlines itself, a lattice, and the pitch |
+| `/` | **Watched** — dark, scroll-driven hero: a wireframe webcam behind pinned type that turns, outlines itself, and becomes the lattice |
 | `/marketeam.html` | **Marketeam** — light marketing-talent hero: typewriter headline, orbiting avatars, logo ticker |
 
 ```bash
@@ -12,7 +12,7 @@ cd landing
 npm install
 npm run dev      # http://localhost:5174  (Marketeam at /marketeam.html)
 npm run build    # typecheck + both pages into dist/ + orb geometry tests
-npm run test:orb # the head geometry checks on their own
+npm run test:orb # the camera geometry checks on their own
 ```
 
 ---
@@ -21,78 +21,64 @@ npm run test:orb # the head geometry checks on their own
 
 ## How it works
 
-One `<canvas>` fixed behind everything, two 100vh panels in front, and a single
-CSS variable.
+- `index.html` mounts `src/site/main.tsx`; `src/site/App.tsx` lays out the hero,
+  the scroll driver (`useScrollProgress.ts`) and the copy in `content.ts`.
+- `src/site/OrbCanvas.tsx` owns the canvas and the frame loop; the drawing lives
+  in `src/site/scene.ts` and the geometry in `src/site/camera.ts`.
+- `src/site/camera.ts` is geometry with no DOM in it, so it is testable. The
+  device is a **surface of revolution**: a profile traced from the back plate,
+  round the body, across the front, into the barrel and over the glass, then
+  revolved 64 times. Cross-sections are squircles while they are body (flat
+  sides, round corners), so it reads as a device rather than a jar, and the body
+  is squashed vertically so it is wider than it is tall like a real webcam.
+  Around 1350 vertices, 2700 faces, 2750 edges.
+- `buildCamera()` in `scene.ts` builds it once, plus sparks hanging around it.
+  Each frame: flat shading of the front faces (one path per brightness bucket,
+  under a key light from the upper left) → depth-bucketed wireframe → batched
+  nodes → the lens (aperture ring, glass rim, specular arc, blinking lamp) →
+  the contour.
+- **The contour is the true silhouette**, not an estimate: `meshOutline()` takes
+  the edges where a front-facing triangle meets a back-facing one and walks them
+  into a loop. It cannot drift off the object, it follows the corners of the
+  bezel exactly, and it needed no hand-authored outline to fall out of sync.
+- `camera.test.mjs` checks the things that would otherwise only show up as a
+  strange glow: a closed surface (every edge shared by exactly two faces),
+  winding that points out of the body, both poles wound the right way, a lens
+  that is the front-most point and sits inside an open barrel, a squircle rather
+  than a circle, left/right and top/bottom symmetry, a dome rather than a disc,
+  deterministic sparks, and a rim that is one closed loop at every angle the
+  page uses.
 
-- `src/site/OrbCanvas.tsx` owns the canvas and the frame loop; the drawing
-  itself is `src/site/scene.ts`. `buildHead()` makes an icosphere (order 4:
-  2562 vertices, 7680 edges, 5120 faces), pushes every vertex through
-  `headPoint`, and adds 560 sparks just off that surface. Each frame: flat
-  shading of the front faces (one path per brightness bucket, under a key light
-  from the upper left) → depth-bucketed mesh → batched nodes → the face → the
-  contour, which is the head's own silhouette lifted 4.5% outward and splined
-  closed, with a faint rim even at rest so the head has an edge against the dark.
-- `src/site/sphere.ts` is the geometry with no DOM in it, so it is testable —
-  `npm run test:orb` (27 checks) asserts unit vertices, deduped edges, a closed
-  surface (every edge shared by exactly two faces), deterministic dust, a
-  deformed head rather than a ball (nose front-most, jaw tapering, exact
-  mirror symmetry, the sockets carved in and the brow ridge standing out, both
-  lips in front of the slit between them, features confined to the front
-  hemisphere), that the landmarks invert the sculpt exactly, and that the
-  contour sits on the mesh's own points with no dent in it.
-  There is no hand-authored face outline to fall out of sync: the contour is
-  `silhouette(projectedPoints)`, so it cannot be wrong.
+## The camera
 
-## The face
+The hero object is a webcam, because the product is one: Watched counts the
+faces in front of a camera, so the camera is the thing the page should be about.
 
-The proportions are measured off a three-quarter bust of a Roman head rather
-than invented. Taking the cheekbone width as 1.44 head-space units:
+It is modelled the way a camera is actually made — one profile, revolved:
 
-| landmark | head space | how |
-| --- | --- | --- |
-| widest (temples) | y 0.58 | 338 px of the bust |
-| brow ridge | y 0.245 | 17 px above the eye line |
-| eye line | y 0.15 | 208 px of 355 crown-to-chin |
-| nose tip | y −0.20 | 77 px below the eye line |
-| mouth | y −0.50 | a third of the way from nose to chin |
-| chin | y −0.62 | upper third of the jaw |
+| part | how |
+| --- | --- |
+| body | squircle cross-section, 0.72 vertical squash, sides nearly parallel |
+| back | flat plate with a rounded edge, not a dome |
+| front plate | tapers into the bezel |
+| bezel | stands 0.045 proud of the plate, squareness blended to 0 so it is round |
+| barrel | steps in to the aperture ring |
+| glass | a dome, so the specular wedge has something curved to sit on |
 
-The sculpt is `ANATOMY` in `sphere.ts`: a table of 21 landmarks, each with a
-centre, a spread and a signed depth — negative pushes forward, positive carves
-in. Two superciliary arches and a glabella; the nasion dip at the root of the
-nose; orbital cavities with an eyeball inside each and an upper lid fold; a
-nasal dorsum, tip, alae and the crease behind each; the zygomatic arch and the
-hollow under it; a philtrum, two lips and the mouth line cut between them; the
-mentolabial sulcus and the chin; temple hollows; the occiput. Mirrored entries
-use `max()` of the two sides rather than a sum, so the halves stay identical
-and the two arches read as two arches.
+Three things make it read as an object rather than a shape:
 
-Three things that are not anatomy but decide whether it reads as a head:
-
-- **The skull is not an ellipsoid.** An oval, widest at the cheekbones
-  (`y 0`), with the jaw pulled in as `1 − 0.62 · below^1.6` and the crown
-  domed. The sphere's south pole is compressed to 0.78 of the span (`CHIN`) so
-  the head *ends* at the chin instead of tapering to a spike.
-- **Hair.** Everything above the hairline is 10% proud of the skull, over a
-  wide transition, and faces up there are shaded two steps darker. Without it
-  the cranium is a blank dome and the head reads as an egg from every angle but
-  straight on.
-- **Light.** `LIGHT` is a key from the upper left and the body is flat-shaded
-  into six buckets — one path and one fill per bucket, backfaces culled by
-  normal. Before this the wireframe was a tangle of equal lines with no volume
-  at all. It fades out past 40% scroll, where the head outgrows the frame and
-  its faceting would be the loudest thing on screen.
-
-`FACE` holds every landmark position the drawn lines need, and `ANATOMY` reads
-its positions from `FACE`, so the brow is drawn on the brow ridge. Landmarks
-are placed through `headSpaceDirection(px, py)` — the exact inverse of the
-sculpt's crown flatten, jaw compression and hair — and `test:orb` checks that
-round trip to 1e-9.
-
-`faceFeatures()` returns twelve curves: two closed eyes, two eyelid creases,
-two brows, the ridge of the nose, its base, both lips, the chin crease and the
-hairline. Ears were tried and dropped twice: the mesh has no ear geometry, so
-an ear outline sits on bare wireframe and reads as a floating oval.
+- **It is never seen dead-on.** Face-on, a camera is a rounded square with
+  circles on it. It rests at 46° and turns further as you scroll, so the depth of
+  the body and the length of the barrel are always visible.
+- **The lens is lit from inside.** A warm radial glow behind the glass, an
+  aperture ring in cool blue at three times the alpha of the wireframe, a glass
+  rim, one specular wedge up and to the left, and a small amber lamp on the bezel
+  that pulses — the one thing on a camera that says it is on.
+- **The light does the shaping.** Six flat-shaded brightness buckets under one
+  key light, backfaces culled by winding. Before that the wireframe was a tangle
+  of equal lines with no volume at all. It fades out past 40% scroll, where the
+  device outgrows the frame and its faceting would be the loudest thing on
+  screen.
 
 ## Seeing it without a browser
 
@@ -105,23 +91,21 @@ npm i -D @napi-rs/canvas   # once, not a dependency of the app
 npm run render:preview     # writes preview/01-rest.png … 04-lattice.png
 ```
 
-That is how the face was checked: rendered, looked at, adjusted. It caught the
-upside-down projection, the far-side features showing through the wireframe,
-black wedges where flipped normals were shading folds beside the nose, and the
-polygonal edge the first hairline step left on the crown — none of which a test
-would have found.
+That is how the camera was checked: rendered, looked at, adjusted. It caught the
+glass apex wound inside out (a hole in the middle of the lens), a body so deep
+it read as a jar, an outline that doubled back on itself, and a lens ring
+floating inside the glass — none of which a test would have found on its own.
 
-Cost, measured with this script on the CPU rasteriser at 1200×780: about 9–13
-ms a frame at order 4 (2562 vertices, 5120 faces), which is the budget for
-60fps with headroom on a browser's GPU-backed canvas.
+Cost, measured with this script on the CPU rasteriser at 1200×780: a frame is
+well under 10 ms at 1350 vertices and 2700 faces.
 
 ## Scroll states
 
 | `--p` | What you see |
 | --- | --- |
-| 0 | orb at rest, headline solid, white "Book a demo" slab, subcopy at the foot |
+| 0 | camera at rest at three quarters, headline solid, white "Book a demo" slab, subcopy at the foot |
 | 0.2 | white slab fades out, the `77 ♥` pill fades in, labels start dropping away |
-| 0.1–0.42 | the head grows and turns towards profile; the glowing contour draws itself along its silhouette |
+| 0.1–0.42 | the camera grows and turns past face-on; the glowing contour draws itself along its rim |
 | 1 | mesh fills the frame, headline is a 6% ghost behind the panels |
 
 ## The three panels

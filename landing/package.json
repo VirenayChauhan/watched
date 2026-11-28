@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0 --port 5174",
     "build": "tsc --noEmit && vite build && npm run test:orb",
     "preview": "vite preview --host 0.0.0.0 --port 5174",
-    "test:orb": "node --experimental-strip-types --no-warnings src/site/sphere.test.mjs",
+    "test:orb": "node --experimental-strip-types --no-warnings src/site/camera.test.mjs",
     "render:preview": "node scripts/render-preview.mjs"
   },
   "dependencies": {

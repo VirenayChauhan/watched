@@ -1,56 +1,30 @@
 import {
-  EYE_CENTERS,
-  FACE_CURVES,
+  LENS,
   buildDust,
-  headPoint,
-  icosphere,
+  cameraMesh,
+  meshOutline,
   normalize,
-  silhouette,
   type Vec3,
-} from "./sphere";
+} from "./camera";
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
-/** How much ink each kind of facial line gets. */
-const FEATURE_STYLE = {
-  eye: { width: 1.5, alpha: 0.7, glow: 0.12 },
-  brow: { width: 1.3, alpha: 0.5, glow: 0.1 },
-  line: { width: 1.05, alpha: 0.42, glow: 0.08 },
-} as const;
-
-/** Structure rather than feature: these stay quieter so the face reads first. */
-const QUIETER: Record<string, number> = {
-  hairline: 0.18,
-  chin: 0.34,
-  "nose base": 0.46,
-  "left crease": 0.34,
-  "right crease": 0.34,
-  "upper lip": 0.62,
-  "lower lip": 0.62,
-};
-
-export type HeadGeometry = {
-  /** The deformed icosphere. */
+export type CameraGeometry = {
+  /** The lathed body. */
   mesh: Vec3[];
-  /** The mesh, then the dust that hangs just off the surface. */
+  /** The mesh, then the sparks that hang around it. */
   points: Vec3[];
   edges: Array<[number, number]>;
   faces: Array<[number, number, number]>;
 };
 
 /**
- * Build the head once. Everything the renderer needs that never changes — the
+ * Build the camera once. Everything the renderer needs that never changes — the
  * mesh, its edges, the sparks around it — is here; the frame only projects it.
  */
-export function buildHead(order = 4, dust = 560): HeadGeometry {
-  const { verts, edges, faces } = icosphere(order);
-  const mesh = verts.map(headPoint);
-  const cloud = buildDust(dust).map((raw) => {
-    const radius = Math.hypot(raw[0], raw[1], raw[2]);
-    const surface = headPoint(normalize(raw));
-    return [surface[0] * radius, surface[1] * radius, surface[2] * radius] as Vec3;
-  });
-  return { mesh, points: mesh.concat(cloud), edges, faces };
+export function buildCamera(segments = 64, dust = 420): CameraGeometry {
+  const { verts, edges, faces } = cameraMesh(segments);
+  return { mesh: verts, points: verts.concat(buildDust(dust)), edges, faces };
 }
 
 export type SceneOptions = {
@@ -92,10 +66,10 @@ function buffers(total: number) {
 }
 
 /**
- * A key light from the upper left, as any sculpt would be lit. Without it the
- * wireframe is a tangle of equal lines and the head has no volume at all.
+ * A key light from the upper left, in front of the object. Without it the
+ * wireframe is a tangle of equal lines and the camera has no volume at all.
  */
-const LIGHT: Vec3 = normalize([-0.45, 0.62, -0.65]);
+const LIGHT: Vec3 = normalize([-0.45, 0.6, -0.66]);
 
 /** Six steps of flat shading, from the shadow side to the lit side. */
 const SHADE_STEPS = 6;
@@ -109,6 +83,16 @@ const shadeColour = (step: number, alpha: number) => {
   return `rgba(${Math.round(13 + 18 * t)}, ${Math.round(17 + 26 * t)}, ${Math.round(30 + 48 * t)}, ${alpha})`;
 };
 
+/** Points around a circle in the lens plane, for the drawn lens detail. */
+function lensRing(radius: number, z: number, count = 72): Vec3[] {
+  const points: Vec3[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const angle = (i / count) * Math.PI * 2;
+    points.push([Math.cos(angle) * radius, Math.sin(angle) * radius, z]);
+  }
+  return points;
+}
+
 /**
  * Draw one frame of the hero.
  *
@@ -118,21 +102,21 @@ const shadeColour = (step: number, alpha: number) => {
  */
 export function drawScene(
   ctx: CanvasRenderingContext2D,
-  head: HeadGeometry,
+  camera: CameraGeometry,
   { width, height, progress, time, tiltX, tiltY }: SceneOptions,
 ): void {
-  const { mesh, points, edges } = head;
+  const { mesh, points, edges } = camera;
   const total = points.length;
   const { screenX, screenY, depth, viewX, viewY, viewZ } = buffers(total);
 
-  // A sway, not a spin — but the head turns towards profile by the time you are
-  // a third of the way down, so the glowing contour traces a face seen from the
-  // side. Negative yaw turns the nose to the right.
-  // A quarter turn, no further: past that the face stops being the subject and
-  // the head becomes a shape with a mask on one side of it.
-  const turn = -0.72 * Math.min(1, progress / 0.9);
-  const yaw = Math.sin(time * 0.24) * (0.3 - progress * 0.2) + turn + tiltY;
-  const pitch = -0.08 + Math.sin(time * 0.17) * 0.05 + tiltX;
+  // Never dead-on. A camera seen face-on is a rounded square with circles on it;
+  // turned to three quarters you can see the depth of the body and the barrel,
+  // and the object reads as a device. It turns further as you scroll, swaying
+  // around that view rather than spinning.
+  const rest = 0.46;
+  const turn = -1.05 * Math.min(1, progress / 0.9);
+  const yaw = rest + Math.sin(time * 0.24) * (0.13 - progress * 0.08) + turn + tiltY;
+  const pitch = 0.17 + Math.sin(time * 0.17) * 0.035 + tiltX;
 
   const cosY = Math.cos(yaw);
   const sinY = Math.sin(yaw);
@@ -141,20 +125,18 @@ export function drawScene(
 
   const cx = width / 2;
   const cy = height / 2 - progress * 40;
-  // Holds the whole head in frame through the first screen, where the face is
-  // the point, then blows past the edges: the lattice state.
-  const scale = Math.min(width, height) * (0.3 + 0.9 * progress ** 1.7);
+  // Holds the whole device in frame through the first screen, then blows past
+  // the edges: the lattice state.
+  const scale = Math.min(width, height) * (0.4 + 0.8 * progress ** 1.7);
 
-  /** Head space → canvas, with the view depth kept for culling. */
+  /** Object space → canvas, with the view depth kept for culling. */
   const project = (px: number, py: number, pz: number): [number, number, number] => {
     const x1 = px * cosY + pz * sinY;
     const z1 = -px * sinY + pz * cosY;
     const y1 = py * cosX - z1 * sinX;
     const z2 = py * sinX + z1 * cosX;
     const perspective = 3.4 / (3.4 + z2);
-    // Head space is y-up; the canvas is y-down. Without the flip the whole
-    // face is drawn upside down, which a symmetric skull hides and a nose does
-    // not.
+    // Object space is y-up; the canvas is y-down.
     return [cx + x1 * scale * perspective, cy - y1 * scale * perspective, z2];
   };
 
@@ -181,9 +163,11 @@ export function drawScene(
   ctx.clearRect(0, 0, width, height);
 
   // Flat shading, bucket by bucket: each bucket becomes one path and one fill
-  // instead of five thousand, and backfacing triangles never make it in.
+  // instead of three thousand, and backfacing triangles never make it in.
   const shadeBuckets: number[][] = Array.from({ length: SHADE_STEPS }, () => []);
-  for (const [a, b, c] of head.faces) {
+  const facing = new Uint8Array(camera.faces.length);
+  for (let f = 0; f < camera.faces.length; f += 1) {
+    const [a, b, c] = camera.faces[f];
     const ax = viewX[a];
     const ay = viewY[a];
     const az = viewZ[a];
@@ -202,17 +186,16 @@ export function drawScene(
     ny /= length;
     nz /= length;
 
-    // Winding survives the deformation, so a normal pointing away is a
-    // backface — culled, not flipped. Flipping turned the folds beside the nose
-    // and the mouth into black wedges.
+    // Winding survives the lathe, so a normal pointing away is a backface —
+    // culled, not flipped. Flipping shades the inside of the barrel as if it
+    // were lit.
     if (nz > 0) continue;
+    facing[f] = 1;
 
     const lambert = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
-    // Above the hairline the same light lands on hair, not on skin.
-    const argent = (viewY[a] + viewY[b] + viewY[c]) / 3 > 0.5 ? 2 : 0;
     const step = Math.max(
       0,
-      Math.min(SHADE_STEPS - 1, Math.floor(lambert ** 0.85 * SHADE_STEPS) - argent),
+      Math.min(SHADE_STEPS - 1, Math.floor(lambert ** 0.85 * SHADE_STEPS)),
     );
     shadeBuckets[step].push(
       screenX[a], screenY[a],
@@ -221,7 +204,7 @@ export function drawScene(
     );
   }
 
-  // The body fades as the head outgrows the frame: at that size the flat
+  // The body fades as the camera outgrows the frame: at that size the flat
   // shading faceting is the most visible thing on screen, and the lattice is
   // the point anyway.
   const shadeAlpha = 0.92 - 0.5 * clamp01((progress - 0.4) / 0.4);
@@ -243,15 +226,18 @@ export function drawScene(
 
   ctx.globalCompositeOperation = "lighter";
 
-  // Warm core, behind the face.
-  const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, scale * 0.85);
-  glow.addColorStop(0, `rgba(255, 96, 72, ${0.16 * (1 - progress * 0.7)})`);
-  glow.addColorStop(0.5, `rgba(190, 62, 140, ${0.06 * (1 - progress * 0.7)})`);
+  // The lens, lit from inside: a warm core behind the glass, as if the thing
+  // were looking back at you.
+  const [lensX, lensY] = project(0, 0, LENS.aperture.z);
+  const lensRadius = LENS.aperture.radius * scale * 0.92;
+  const glow = ctx.createRadialGradient(lensX, lensY, 0, lensX, lensY, Math.max(1, lensRadius * 3.4));
+  glow.addColorStop(0, `rgba(255, 96, 72, ${0.34 * (1 - progress * 0.6)})`);
+  glow.addColorStop(0.35, `rgba(190, 62, 140, ${0.14 * (1 - progress * 0.6)})`);
   glow.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
 
-  // Mesh, bucketed by depth so it is five strokes instead of two thousand.
+  // Mesh, bucketed by depth so it is five strokes instead of four thousand.
   const buckets: number[][] = [[], [], [], [], []];
   for (const [a, b] of edges) {
     const d = (depth[a] + depth[b]) / 2;
@@ -271,8 +257,8 @@ export function drawScene(
     ctx.stroke();
   }
 
-  // Vertices and sparks, batched into five paths per layer: three thousand
-  // fillRect calls a frame is most of the frame budget.
+  // Vertices and sparks, batched into ten paths: three thousand fillRect calls
+  // a frame is most of the frame budget.
   const dotPaths = [[], [], [], [], [], [], [], [], [], []] as number[][];
   for (let i = 0; i < total; i += 1) {
     const d = depth[i];
@@ -294,70 +280,92 @@ export function drawScene(
     ctx.fill();
   }
 
-  // The face: eyes, brows, nose, lips, chin, hairline — every point of it
-  // built from the same surface as the mesh, so it sits on the face rather
-  // than floating in front of it.
-  // The face is the hook; once the head is bigger than the frame it is texture.
-  const featureFade = 1 - 0.7 * clamp01((progress - 0.45) / 0.4);
+  // The lens is the subject: an aperture ring, a rim of glass, and one specular
+  // wedge on the dome. All projected through the same transform as the mesh, so
+  // they stay on the device as it turns.
+  const lensFade = 1 - 0.65 * clamp01((progress - 0.45) / 0.4);
+  if (lensFade > 0.02) {
+    const strokeRing = (radius: number, z: number, width: number, colour: string) => {
+      const ring = lensRing(radius, z).map(([px, py, pz]) => project(px, py, pz));
+      ctx.beginPath();
+      for (let i = 0; i < ring.length; i += 1) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        if (a[2] > 0 && b[2] > 0) continue; // behind the body
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+      }
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
 
-  for (const curve of FACE_CURVES) {
-    const projected = curve.points.map(([px, py, pz]) => project(px, py, pz));
-    // Only the near half of the head counts. Without this the far eye and the
-    // far brow are drawn straight through the wireframe once the head turns.
-    let facing = 0;
-    for (const point of projected) facing += clamp01((-0.05 - point[2]) / 0.3);
-    facing = (facing / projected.length) * featureFade;
-    if (facing < 0.04) continue;
+    strokeRing(LENS.aperture.radius, LENS.aperture.z, 3.4, `rgba(120, 150, 255, ${0.22 * lensFade})`);
+    strokeRing(LENS.aperture.radius, LENS.aperture.z, 1.5, `rgba(226, 238, 255, ${0.75 * lensFade})`);
+    strokeRing(LENS.glass.radius, LENS.glass.z, 1, `rgba(150, 178, 255, ${0.28 * lensFade})`);
 
-    const style = FEATURE_STYLE[curve.kind];
-    const last = projected.length - 1;
-
-    ctx.beginPath();
-    for (let i = 0; i < projected.length; i += 1) {
-      const next = i === last ? (curve.closed ? 0 : -1) : i + 1;
-      if (next < 0) break;
-      const a = projected[i];
-      const b = projected[next];
-      if (a[2] > 0 || b[2] > 0) continue; // on the far side of the head
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
+    // A specular wedge up and to the left, the way a glass dome catches a key
+    // light: a short arc, thick, fading at both ends.
+    const highlight: Array<[number, number, number]> = [];
+    for (let i = 0; i <= 24; i += 1) {
+      const angle = Math.PI * (0.62 + (i / 24) * 0.3);
+      const radius = 0.15;
+      const [sx, sy, sz] = project(
+        Math.cos(angle) * radius,
+        Math.sin(angle) * radius,
+        LENS.glass.z - 0.055,
+      );
+      highlight.push([sx, sy, sz]);
     }
+    ctx.beginPath();
+    for (let i = 0; i < highlight.length; i += 1) {
+      const [px, py] = highlight[i];
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = `rgba(236, 243, 255, ${0.5 * lensFade})`;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.75 * lensFade})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
 
-    // A soft halo, then the line itself: two strokes, no shadow blur.
-    ctx.strokeStyle = `rgba(150, 180, 255, ${style.glow * facing})`;
-    ctx.lineWidth = style.width * 2.8;
-    ctx.stroke();
-    ctx.strokeStyle = `rgba(232, 241, 255, ${(QUIETER[curve.name] ?? style.alpha) * facing})`;
-    ctx.lineWidth = style.width;
-    ctx.stroke();
+    // The lamp: the one thing on a camera that says it is on.
+    const [ledX, ledY, ledZ] = project(LENS.led[0], LENS.led[1], LENS.led[2]);
+    if (ledZ < 0) {
+      const blink = 0.55 + 0.45 * Math.sin(time * 2.2);
+      ctx.fillStyle = `rgba(255, 122, 92, ${0.16 * blink * lensFade})`;
+      ctx.beginPath();
+      ctx.arc(ledX, ledY, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 176, 140, ${0.9 * blink * lensFade})`;
+      ctx.beginPath();
+      ctx.arc(ledX, ledY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
-  // Pupils: the one thing a detector really reports.
-  for (const eye of EYE_CENTERS) {
-    const [ex, ey, ez] = project(eye[0], eye[1], eye[2]);
-    if (ez > 0) continue;
-    const fade = clamp01((-0.05 - ez) / 0.3) * featureFade;
-    ctx.fillStyle = `rgba(248, 252, 255, ${0.9 * fade})`;
-    ctx.beginPath();
-    ctx.arc(ex, ey, 1.9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = `rgba(120, 156, 255, ${0.35 * fade})`;
-    ctx.beginPath();
-    ctx.arc(ex, ey, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // The contour: the head's own silhouette, lifted a few percent outward and
-  // drawn with a glow. Because it is computed from the projected mesh, it
-  // cannot drift away from the head — the outline is the head.
+  // The contour: the boundary between the faces that point at you and the faces
+  // that do not — the object's actual silhouette, taken from its own geometry.
+  // Computed this way it cannot drift off the camera, and it follows the corners
+  // of the bezel exactly instead of averaging them away.
   const shell = clamp01((progress - 0.44) / 0.3) * (1 - clamp01((progress - 0.84) / 0.14));
-  // A faint rim even at rest: the head needs an edge to sit against the dark,
+  // A faint rim even at rest: the device needs an edge to sit against the dark,
   // and the full glow still arrives with the scroll.
-  const rim = 0.13 + 0.87 * shell;
+  const rim = 0.12 + 0.88 * shell;
   if (rim > 0.01) {
-    const outline = silhouette(projectedMesh, 60, 1.045 + 0.012 * Math.sin(time * 1.6));
-    if (outline.length > 8) {
-      traceClosedPath(ctx, outline);
+    const loops = meshOutline(camera.faces, facing);
+    if (loops.length > 0 && loops[0].length > 8) {
+      // A couple of pixels of air, so the rim sits outside the wireframe rather
+      // than on top of the last row of dots.
+      const lift = 1.012 + 0.006 * Math.sin(time * 1.6);
+      const outline = loops[0].map((index) => [cx + (screenX[index] - cx) * lift + 0.8, cy + (screenY[index] - cy) * lift + 0.8]);
+
+      ctx.beginPath();
+      ctx.moveTo(outline[0][0], outline[0][1]);
+      for (let i = 1; i < outline.length; i += 1) ctx.lineTo(outline[i][0], outline[i][1]);
+      ctx.closePath();
+
       ctx.shadowColor = "rgba(120, 152, 255, 0.9)";
       ctx.shadowBlur = 26;
       ctx.strokeStyle = `rgba(208, 220, 255, ${0.8 * rim})`;

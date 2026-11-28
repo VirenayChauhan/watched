@@ -1,21 +1,19 @@
 import { useEffect, useRef } from "react";
-import { buildHead, drawScene } from "./scene";
+import { buildCamera, drawScene } from "./scene";
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 /**
- * The hero: a head made of points and lines.
+ * The hero: a webcam made of points and lines.
  *
- * The geometry and the drawing both live in `scene.ts`; this component only
- * owns the lifecycle — one canvas, one resize handler, one animation frame
- * loop — and feeds it the scroll position and the pointer tilt.
+ * The geometry and the drawing both live in `scene.ts` / `camera.ts`; this
+ * component only owns the lifecycle — one canvas, one resize handler, one
+ * animation frame loop — and feeds it the scroll position and the pointer tilt.
  *
- * The mesh is an icosphere (order 3 — 642 vertices, 1920 edges) deformed onto a
- * skull by `headPoint`, so the topology stays a closed sphere while the shape
- * becomes a face with eyes, brows, a nose, lips and a chin drawn on it. The
- * face points at the camera and sways rather than spinning all the way round: a
- * head seen from behind reads as a blob, and the subject here is a face being
- * noticed.
+ * The body is a lathed profile (a squircle cross-section, revolved), which is
+ * how a real camera is built: one silhouette turned. It faces you at rest and
+ * turns to three quarters as you scroll, so the barrel and the glass read as
+ * solid — then the wireframe takes over.
  */
 export function OrbCanvas({ className = "" }: { className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -26,7 +24,7 @@ export function OrbCanvas({ className = "" }: { className?: string }) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const head = buildHead();
+    const camera = buildCamera();
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -62,7 +60,7 @@ export function OrbCanvas({ className = "" }: { className?: string }) {
       tiltX += (pointerY * 0.08 - tiltX) * 0.06;
       tiltY += (pointerX * 0.2 - tiltY) * 0.06;
 
-      drawScene(ctx, head, {
+      drawScene(ctx, camera, {
         width,
         height,
         progress,

@@ -42,11 +42,11 @@ await build({
   outfile: bundlePath,
   logLevel: "warning",
 });
-const { buildHead, drawScene } = await import(pathToFileURL(bundlePath).href);
+const { buildCamera, drawScene } = await import(pathToFileURL(bundlePath).href);
 
 const WIDTH = 1200;
 const HEIGHT = 780;
-const head = buildHead();
+const camera = buildCamera();
 
 /** `--p` and the time the sway is at, per state. */
 const states = [
@@ -61,7 +61,7 @@ await mkdir(outputDir, { recursive: true });
 
 for (const [name, progress, time] of states) {
   const layer = createCanvas(WIDTH, HEIGHT);
-  drawScene(layer.getContext("2d"), head, {
+  drawScene(layer.getContext("2d"), camera, {
     width: WIDTH,
     height: HEIGHT,
     progress,

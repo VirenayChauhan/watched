@@ -173,7 +173,8 @@ tabs landing on two different serverless instances still see the same state.
 ## Live deployment
 
 The project is deployed on Vercel as **`watched`** (project `prj_EVhQ4CoihXpmC3X3SqAGuTin3Rwu`), building from
-this branch: production URL `https://watched-zeta.vercel.app`.
+this branch: production URL `https://watched-zeta.vercel.app` (deployment `dpl_EFshYKjXxae2Jsw6uSaZCGPw3hc2`,
+promoted, alias assigned).
 
 Two things to know about that deployment:
 

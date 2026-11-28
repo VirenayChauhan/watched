@@ -1,13 +1,31 @@
 import { useEffect, useRef } from "react";
-import { buildDust, headPoint, icosphere, normalize, silhouette, type Vec3 } from "./sphere";
+import {
+  EYE_CENTERS,
+  FACE_CURVES,
+  buildDust,
+  headPoint,
+  icosphere,
+  normalize,
+  silhouette,
+  type Vec3,
+} from "./sphere";
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
-/** Eyes, on the surface: where a detector would put keypoints. */
-const EYES: Vec3[] = [
-  normalize([-0.34, 0.17, -0.92]),
-  normalize([0.34, 0.17, -0.92]),
-].map(headPoint);
+/** How much ink each kind of facial line gets. */
+const FEATURE_STYLE = {
+  eye: { width: 1.7, alpha: 0.78, glow: 0.16 },
+  brow: { width: 1.5, alpha: 0.62, glow: 0.12 },
+  line: { width: 1.2, alpha: 0.5, glow: 0.1 },
+} as const;
+
+/** Structure rather than feature: these stay quieter so the face reads first. */
+const QUIETER: Record<string, number> = {
+  hairline: 0.3,
+  chin: 0.4,
+  "left nostril": 0.42,
+  "right nostril": 0.42,
+};
 
 /**
  * The hero: a head made of points and lines.
@@ -113,6 +131,16 @@ export function OrbCanvas({ className = "" }: { className?: string }) {
         depth[i] = (1 - z2) / 2;
       }
 
+      /** Head space → canvas, with the view depth kept for culling. */
+      const project = (px: number, py: number, pz: number): [number, number, number] => {
+        const x1 = px * cosY + pz * sinY;
+        const z1 = -px * sinY + pz * cosY;
+        const y1 = py * cosX - z1 * sinX;
+        const z2 = py * sinX + z1 * cosX;
+        const perspective = 3.4 / (3.4 + z2);
+        return [cx + x1 * scale * perspective, cy + y1 * scale * perspective, z2];
+      };
+
       const projectedMesh: Array<[number, number]> = [];
       for (let i = 0; i < mesh.length; i += 1) {
         projectedMesh.push([screenX[i], screenY[i]]);
@@ -157,28 +185,54 @@ export function OrbCanvas({ className = "" }: { className?: string }) {
         ctx.fillRect(screenX[i] - size / 2, screenY[i] - size / 2, size, size);
       }
 
-      // Eye keypoints: what a detector actually reports.
-      for (const eye of EYES) {
-        const x1 = eye[0] * cosY + eye[2] * sinY;
-        const z1 = -eye[0] * sinY + eye[2] * cosY;
-        const y1 = eye[1] * cosX - z1 * sinX;
-        const z2 = eye[1] * sinX + z1 * cosX;
-        if (z2 > 0.2) continue; // behind the head: no keypoint to draw
-        const perspective = 3.4 / (3.4 + z2);
-        const ex = cx + x1 * scale * perspective;
-        const ey = cy + y1 * scale * perspective;
-        const fade = clamp01((0.5 - z2) * 2);
+      // The face: eyes, brows, nose, lips, chin, hairline — every point of it
+      // built from the same surface as the mesh, so it sits on the face rather
+      // than floating in front of it.
+      const featureFade = 1 - 0.35 * clamp01((progress - 0.7) / 0.3);
 
-        ctx.fillStyle = `rgba(236, 244, 255, ${0.85 * fade})`;
-        ctx.beginPath();
-        ctx.arc(ex, ey, 2.2, 0, Math.PI * 2);
-        ctx.fill();
+      for (const curve of FACE_CURVES) {
+        const projected = curve.points.map(([px, py, pz]) => project(px, py, pz));
+        let facing = 0;
+        for (const point of projected) facing += clamp01((0.24 - point[2]) / 0.3);
+        facing = (facing / projected.length) * featureFade;
+        if (facing < 0.04) continue;
 
-        ctx.strokeStyle = `rgba(150, 180, 255, ${0.3 * fade})`;
-        ctx.lineWidth = 1;
+        const style = FEATURE_STYLE[curve.kind];
+        const last = projected.length - 1;
+
         ctx.beginPath();
-        ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+        for (let i = 0; i < projected.length; i += 1) {
+          const next = i === last ? (curve.closed ? 0 : -1) : i + 1;
+          if (next < 0) break;
+          const a = projected[i];
+          const b = projected[next];
+          if (a[2] > 0.24 || b[2] > 0.24) continue; // on the far side of the head
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+        }
+
+        // A soft halo, then the line itself: two strokes, no shadow blur.
+        ctx.strokeStyle = `rgba(150, 180, 255, ${style.glow * facing})`;
+        ctx.lineWidth = style.width * 3.6;
         ctx.stroke();
+        ctx.strokeStyle = `rgba(232, 241, 255, ${(QUIETER[curve.name] ?? style.alpha) * facing})`;
+        ctx.lineWidth = style.width;
+        ctx.stroke();
+      }
+
+      // Pupils: the one thing a detector really reports.
+      for (const eye of EYE_CENTERS) {
+        const [ex, ey, ez] = project(eye[0], eye[1], eye[2]);
+        if (ez > 0.24) continue;
+        const fade = clamp01((0.24 - ez) / 0.3) * featureFade;
+        ctx.fillStyle = `rgba(248, 252, 255, ${0.9 * fade})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(120, 156, 255, ${0.35 * fade})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 5.2, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       // The contour: the head's own silhouette, lifted a few percent outward

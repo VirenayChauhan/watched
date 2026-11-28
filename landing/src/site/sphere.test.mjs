@@ -6,7 +6,17 @@
  *
  * Run with: npm run test:orb
  */
-import { buildDust, headPoint, icosphere, normalize, silhouette } from "./sphere.ts";
+import {
+  EYE_CENTERS,
+  FACE,
+  FACE_CURVES,
+  buildDust,
+  headPoint,
+  headSpaceDirection,
+  icosphere,
+  normalize,
+  silhouette,
+} from "./sphere.ts";
 
 let passed = 0;
 const failures = [];
@@ -217,6 +227,123 @@ test("the outline is drawn on the head's own points, not near them", () => {
   const smallest = Math.min(...radii);
   const largest = Math.max(...radii);
   if (smallest < largest * 0.5) throw new Error(`outline dents to ${smallest.toFixed(2)} of ${largest.toFixed(2)}`);
+});
+
+/* ------------------------------------------------------------------- face */
+
+const curve = (name) => {
+  const found = FACE_CURVES.find((entry) => entry.name === name);
+  if (!found) throw new Error(`no curve called ${name}`);
+  return found.points;
+};
+
+const meanY = (points) => points.reduce((sum, p) => sum + p[1], 0) / points.length;
+
+test("landmarks land exactly where the sculpt puts them", () => {
+  // If this drifts, a drawn eyebrow stops sitting on the brow ridge.
+  let worst = 0;
+  for (let px = -0.5; px <= 0.5; px += 0.05) {
+    for (let py = -0.8; py <= 0.9; py += 0.05) {
+      const [x, y] = headPoint(headSpaceDirection(px, py));
+      worst = Math.max(worst, Math.abs(x - px), Math.abs(y - py));
+    }
+  }
+  if (worst > 1e-9) throw new Error(`landmarks are off by ${worst.toExponential(2)}`);
+});
+
+test("the face is drawn in the right order, top to bottom", () => {
+  const order = ["hairline", "left brow", "left eye", "nose", "upper lip", "lower lip", "chin"];
+  const heights = order.map((name) => meanY(curve(name)));
+  for (let i = 1; i < heights.length; i += 1) {
+    if (heights[i] >= heights[i - 1]) {
+      throw new Error(`${order[i]} is not below ${order[i - 1]}`);
+    }
+  }
+});
+
+test("eyes and brows come in mirrored pairs", () => {
+  for (const [left, right] of [
+    ["left eye", "right eye"],
+    ["left brow", "right brow"],
+    ["left nostril", "right nostril"],
+  ]) {
+    const a = curve(left);
+    const b = curve(right);
+    if (a.length !== b.length) throw new Error(`${left} and ${right} differ in length`);
+    for (let i = 0; i < a.length; i += 1) {
+      const partner = b[i];
+      near(a[i][0], -partner[0], 1e-9, `${left} x vs ${right}`);
+      near(a[i][1], partner[1], 1e-9, `${left} y vs ${right}`);
+    }
+  }
+});
+
+test("every landmark is on the front of the head and inside it", () => {
+  for (const entry of FACE_CURVES) {
+    for (const [x, y, z] of entry.points) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+        throw new Error(`${entry.name} has a non-finite point`);
+      }
+      if (z >= 0) throw new Error(`${entry.name} wraps round to the back of the head`);
+      if (Math.abs(x) > 0.72 || Math.abs(y) > 1.0 || z < -1.15) {
+        throw new Error(`${entry.name} is outside the skull`);
+      }
+    }
+  }
+});
+
+test("the sockets are dents and the brow ridge is a ridge", () => {
+  // Compare the sculpt against the bare ellipsoid at the same direction: a
+  // socket is carved in, a brow sticks out. If either flips, a drawn eye ends
+  // up on a bump and a drawn brow in a hollow.
+  const bare = (px, py) => headSpaceDirection(px, py)[2] * 0.8;
+  const eye = headPoint(headSpaceDirection(FACE.eye.x, FACE.eye.y));
+  if (!(eye[2] > bare(FACE.eye.x, FACE.eye.y) + 0.05)) {
+    throw new Error(`the eye socket is not carved in: ${eye[2].toFixed(3)}`);
+  }
+  const brow = headPoint(headSpaceDirection(FACE.brow.x, FACE.brow.y));
+  if (!(brow[2] < bare(FACE.brow.x, FACE.brow.y) - 0.01)) {
+    throw new Error(`the brow ridge is not standing out: ${brow[2].toFixed(3)}`);
+  }
+});
+
+test("the lips stand in front of the slit cut between them", () => {
+  for (const name of ["upper lip", "lower lip"]) {
+    for (const [x, y, z] of curve(name)) {
+      if (Math.abs(x) > 0.16) continue; // near the corners the slit has faded out
+      const slit = headPoint(headSpaceDirection(x, FACE.mouth.y));
+      if (!(z < slit[2])) {
+        throw new Error(`${name} at x ${x.toFixed(2)} is behind the slit, not in front of it`);
+      }
+    }
+  }
+});
+
+test("the nose bridge is a ridge, not a smudge", () => {
+  for (const [x, y, z] of curve("nose")) {
+    const left = headPoint(headSpaceDirection(x - 0.07, y));
+    const right = headPoint(headSpaceDirection(x + 0.07, y));
+    if (!(z < left[2] && z < right[2])) {
+      throw new Error(`the bridge at y ${y.toFixed(2)} is not the front-most line`);
+    }
+  }
+});
+
+test("the eyes have pupils, and the pupils are in the eyes", () => {
+  if (EYE_CENTERS.length !== 2) throw new Error(`expected two pupils, got ${EYE_CENTERS.length}`);
+  for (const pupil of EYE_CENTERS) {
+    const eye = pupil[0] < 0 ? curve("left eye") : curve("right eye");
+    const xs = eye.map((p) => p[0]);
+    const ys = eye.map((p) => p[1]);
+    if (
+      pupil[0] < Math.min(...xs) ||
+      pupil[0] > Math.max(...xs) ||
+      pupil[1] < Math.min(...ys) ||
+      pupil[1] > Math.max(...ys)
+    ) {
+      throw new Error("a pupil is outside its eye");
+    }
+  }
 });
 
 console.log(

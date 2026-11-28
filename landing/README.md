@@ -32,13 +32,29 @@ CSS variable.
   → depth-bucketed mesh → nodes → two eye keypoints → a glowing contour that is
   the head's own silhouette, lifted 4.5% outward and splined closed.
 - `src/site/sphere.ts` is the geometry with no DOM in it, so it is testable —
-  `npm run test:orb` (19 checks) asserts unit vertices, deduped edges, a closed
+  `npm run test:orb` (27 checks) asserts unit vertices, deduped edges, a closed
   surface (every edge shared by exactly two faces), deterministic dust, a
   deformed head rather than a ball (nose front-most, jaw tapering, exact
-  mirror symmetry, face features confined to the front hemisphere), and that
-  the contour sits on the mesh's own points with no dent in it.
+  mirror symmetry, features confined to the front hemisphere), and that the
+  contour sits on the mesh's own points with no dent in it.
   There is no hand-authored face outline to fall out of sync: the contour is
   `silhouette(projectedPoints)`, so it cannot be wrong.
+
+## The face
+
+`FACE` in `sphere.ts` holds every landmark once, in head-space units — eye
+centres at ±0.3 with a 0.32 eye width (a face is about five eyes wide), the
+brow ridge at y 0.27, the nose tip at −0.1, the mouth at −0.34, the chin at
+−0.64. The sculpt reads those numbers (sockets, brow ridge, nose ridge and
+wings, two lip pads with a slit between them, chin), and so does the drawing:
+`faceFeatures()` returns eleven curves — two closed eyes, two brows, the nose
+bridge, two nostrils, two lips, the chin line, the hairline.
+
+They are placed through `headSpaceDirection(px, py)`, the exact inverse of the
+sculpt, so a landmark asked for at the eye socket lands *on* the eye socket
+rather than near it — `test:orb` checks the round trip to 1e-9, plus that the
+sockets are dents, the brow ridge a ridge, the nose bridge the front-most line
+at its height, and both lips in front of the slit between them.
 - `src/site/useScrollProgress.ts` writes `--p` (0 → 1 over ~0.92 viewports) onto
   `<html>`. Opacity, drift and the header swap are `calc()` on that variable,
   so scrolling never re-renders React — the only state is one boolean for the

@@ -90,6 +90,60 @@ export function buildDust(count: number): Vec3[] {
 }
 
 /**
+ * Every facial landmark, in head-space (x, y) units. The sculpt in headPoint()
+ * and the curves in faceFeatures() read the same numbers, so a drawn eyebrow
+ * cannot end up somewhere the mesh has no brow.
+ */
+export const FACE = {
+  eye: {
+    // Head width is 1.44 here, and a face is roughly five eyes wide: two eyes
+    // of 0.3 with one eye of gap between them, centred at ±0.3.
+    x: 0.3,
+    y: 0.15,
+    halfWidth: 0.16,
+    upperLid: 0.1,
+    lowerLid: 0.072,
+    socket: 0.1,
+    spreadX: 0.12,
+    spreadY: 0.09,
+  },
+  brow: {
+    x: 0.26,
+    y: 0.27,
+    halfWidth: 0.2,
+    rise: 0.055,
+    width: 0.42,
+    spread: 0.09,
+    depth: 0.05,
+  },
+  nose: {
+    tipY: -0.1,
+    bridgeTop: 0.24,
+    width: 0.1,
+    length: 0.27,
+    depth: 0.34,
+    wingX: 0.105,
+    wingY: -0.145,
+  },
+  mouth: {
+    y: -0.34,
+    halfWidth: 0.23,
+    width: 0.17,
+    padOffset: 0.042,
+    padSpread: 0.05,
+    // The lower lip is the fuller one, and it has to be: the lower face falls
+    // away under the mouth, so an even pair leaves the bottom lip behind the
+    // slit instead of in front of it.
+    upperPadDepth: 0.085,
+    lowerPadDepth: 0.125,
+    slitDepth: 0.035,
+    slitSpread: 0.016,
+  },
+  chin: { y: -0.64, halfWidth: 0.17, width: 0.23 },
+  hairline: { y: 0.58, halfWidth: 0.46, arch: 0.09 },
+} as const;
+
+/**
  * Turn a point on the unit sphere into a point on a head.
  *
  * The mesh topology stays a sphere — what changes is where each vertex sits.
@@ -118,30 +172,201 @@ export function headPoint([x, y, z]: Vec3): Vec3 {
 
   const front = pz < 0 ? 1 : 0;
 
-  // Brow ridge, then two sockets below it.
-  const brow = Math.exp(-(((py - 0.26) / 0.09) ** 2)) * Math.exp(-((px / 0.42) ** 2));
-  pz -= 0.05 * brow * front;
+  // Brow ridge, then the two sockets under it.
+  const brow =
+    Math.exp(-(((py - FACE.brow.y) / FACE.brow.spread) ** 2)) *
+    Math.exp(-((px / FACE.brow.width) ** 2));
+  pz -= FACE.brow.depth * brow * front;
 
-  for (const socketX of [-0.26, 0.26]) {
-    const dx = (px - socketX) / 0.12;
-    const dy = (py - 0.15) / 0.09;
-    pz += 0.09 * Math.exp(-(dx * dx + dy * dy)) * front;
+  for (const side of [-1, 1]) {
+    const dx = (px - side * FACE.eye.x) / FACE.eye.spreadX;
+    const dy = (py - FACE.eye.y) / FACE.eye.spreadY;
+    pz += FACE.eye.socket * Math.exp(-(dx * dx + dy * dy)) * front;
   }
 
-  // Nose: a ridge down the midline that ends in a tip.
-  const nose = Math.exp(-(((px / 0.1) ** 2) + ((py / 0.17) ** 2)) * 1.5);
-  pz -= 0.3 * nose * front;
+  // Nose: a ridge down the midline rising to a tip, with two soft wings.
+  const nose = Math.exp(
+    -(((px / FACE.nose.width) ** 2) + (((py - FACE.nose.tipY) / FACE.nose.length) ** 2)) * 1.5,
+  );
+  pz -= FACE.nose.depth * nose * front;
 
-  // Lips and chin.
-  const lips = Math.exp(-(((px / 0.15) ** 2) + (((py + 0.3) / 0.075) ** 2)));
-  pz -= 0.07 * lips * front;
+  for (const side of [-1, 1]) {
+    const dx = (px - side * FACE.nose.wingX) / 0.05;
+    const dy = (py - FACE.nose.wingY) / 0.035;
+    pz += 0.03 * Math.exp(-(dx * dx + dy * dy)) * front;
+  }
 
-  const chin = Math.exp(-(((px / 0.22) ** 2) + (((py + 0.64) / 0.1) ** 2)));
+  // Lips: an upper and a fuller lower pad, with a slit cut between them.
+  for (const side of [-1, 1]) {
+    const pad = Math.exp(
+      -(
+        (px / FACE.mouth.width) ** 2 +
+        ((py - (FACE.mouth.y + side * FACE.mouth.padOffset)) / FACE.mouth.padSpread) ** 2
+      ),
+    );
+    const depth = side > 0 ? FACE.mouth.upperPadDepth : FACE.mouth.lowerPadDepth;
+    pz -= depth * pad * front;
+  }
+
+  const slit = Math.exp(
+    -(
+      (px / (FACE.mouth.width * 1.25)) ** 2 +
+      ((py - FACE.mouth.y) / FACE.mouth.slitSpread) ** 2
+    ),
+  );
+  pz += FACE.mouth.slitDepth * slit * front;
+
+  // Chin.
+  const chin = Math.exp(-(((px / FACE.chin.width) ** 2) + (((py - FACE.chin.y) / 0.1) ** 2)));
   pz -= 0.06 * chin * front;
 
   return [px, py, pz];
 }
 
+/**
+ * The sphere direction that headPoint() maps to exactly (px, py) in head
+ * space. Inverting the sculpt this way is what lets the drawn features sit on
+ * the surface: a landmark placed at the eye socket lands on the eye socket.
+ */
+export function headSpaceDirection(px: number, py: number): Vec3 {
+  // headPoint flattens the crown with py -= 0.05 * py²; run that backwards.
+  const y = py > 0 ? (1 - Math.sqrt(Math.max(0, 1 - 0.2 * py))) / 0.1 : py;
+  const below = Math.max(0, -py);
+  const jaw = 1 - 0.5 * below * below;
+  const x = px / (0.72 * jaw);
+  const z = -Math.sqrt(Math.max(0, 1 - x * x - y * y));
+  return [x, y, z];
+}
+
+/** A landmark in head space → the point on the sculpted surface. */
+const onFace = (px: number, py: number): Vec3 => headPoint(headSpaceDirection(px, py));
+
+export type FaceCurve = {
+  name: string;
+  kind: "eye" | "brow" | "line";
+  closed: boolean;
+  points: Vec3[];
+};
+
+const SAMPLES = 13;
+
+/** Eyelids: the upper arc out, the lower arc back, closed at both corners. */
+function eyeCurve(side: -1 | 1): Vec3[] {
+  const { x, y, halfWidth, upperLid, lowerLid } = FACE.eye;
+  const points: Vec3[] = [];
+  const at = (t: number) => side * (x - halfWidth + 2 * halfWidth * t);
+  // Outer corners ride up and inner ones drop, on both sides of the face.
+  const tilt = (px: number) => (0.03 * (Math.abs(px) - x)) / halfWidth;
+
+  for (let i = 0; i < SAMPLES; i += 1) {
+    const t = i / (SAMPLES - 1);
+    const px = at(t);
+    points.push(onFace(px, y + upperLid * Math.sin(Math.PI * t) ** 0.8 + tilt(px)));
+  }
+  for (let i = SAMPLES - 2; i >= 1; i -= 1) {
+    const t = i / (SAMPLES - 1);
+    const px = at(t);
+    points.push(onFace(px, y - lowerLid * Math.sin(Math.PI * t) + tilt(px)));
+  }
+  return points;
+}
+
+/** An eyebrow: lowest at the inner end, rising over the outer third. */
+function browCurve(side: -1 | 1): Vec3[] {
+  const { x, y, halfWidth, rise } = FACE.brow;
+  const points: Vec3[] = [];
+  for (let i = 0; i < 9; i += 1) {
+    const t = i / 8;
+    const px = side * (x - halfWidth + 2 * halfWidth * t);
+    points.push(onFace(px, y + rise * t + 0.03 * Math.sin(Math.PI * t)));
+  }
+  return points;
+}
+
+/** The bridge of the nose, from between the brows down to the tip. */
+function noseCurve(): Vec3[] {
+  const points: Vec3[] = [];
+  for (let i = 0; i < 9; i += 1) {
+    const t = i / 8;
+    points.push(onFace(0, FACE.nose.bridgeTop - (FACE.nose.bridgeTop - FACE.nose.tipY) * t));
+  }
+  return points;
+}
+
+/** The fold under one nostril. */
+function nostrilCurve(side: -1 | 1): Vec3[] {
+  const points: Vec3[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    const t = i / 4;
+    const px = side * (FACE.nose.wingX - 0.04 + 0.08 * t);
+    points.push(onFace(px, FACE.nose.wingY - 0.03 * Math.sin(Math.PI * t) ** 0.7));
+  }
+  return points;
+}
+
+/** The upper lip and the lower lip, meeting at the corners of the mouth. */
+function lipCurve(upper: boolean): Vec3[] {
+  const points: Vec3[] = [];
+  const span = upper ? 1 : 0.86;
+  for (let i = 0; i < 11; i += 1) {
+    const t = i / 10;
+    const px = (-1 + 2 * t) * FACE.mouth.halfWidth * span;
+    // Ride the crest of the lip pad, so the line sits on the lip rather than
+    // sliding off it into the slit or onto the chin.
+    const bow = Math.sin(Math.PI * t) ** 1.1;
+    const offset = upper ? FACE.mouth.padOffset : -FACE.mouth.padOffset;
+    points.push(onFace(px, FACE.mouth.y + offset * bow));
+  }
+  return points;
+}
+
+/** The line under the lower lip, where the chin begins. */
+function chinCurve(): Vec3[] {
+  const points: Vec3[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    const t = i / 6;
+    const px = (-1 + 2 * t) * FACE.chin.halfWidth;
+    points.push(onFace(px, FACE.chin.y - 0.05 * Math.sin(Math.PI * t)));
+  }
+  return points;
+}
+
+/** The top of the forehead, where hair would start. */
+function hairlineCurve(): Vec3[] {
+  const points: Vec3[] = [];
+  for (let i = 0; i < 13; i += 1) {
+    const t = i / 12;
+    const px = (-1 + 2 * t) * FACE.hairline.halfWidth;
+    points.push(onFace(px, FACE.hairline.y + FACE.hairline.arch * Math.sin(Math.PI * t)));
+  }
+  return points;
+}
+
+/**
+ * Everything drawn on the face, in head space. The canvas only has to project
+ * these: because they are built from the same surface as the mesh, they cannot
+ * float in front of it or sink into it.
+ */
+export function faceFeatures(): FaceCurve[] {
+  return [
+    { name: "left eye", kind: "eye", closed: true, points: eyeCurve(-1) },
+    { name: "right eye", kind: "eye", closed: true, points: eyeCurve(1) },
+    { name: "left brow", kind: "brow", closed: false, points: browCurve(-1) },
+    { name: "right brow", kind: "brow", closed: false, points: browCurve(1) },
+    { name: "nose", kind: "line", closed: false, points: noseCurve() },
+    { name: "left nostril", kind: "line", closed: false, points: nostrilCurve(-1) },
+    { name: "right nostril", kind: "line", closed: false, points: nostrilCurve(1) },
+    { name: "upper lip", kind: "line", closed: false, points: lipCurve(true) },
+    { name: "lower lip", kind: "line", closed: false, points: lipCurve(false) },
+    { name: "chin", kind: "line", closed: false, points: chinCurve() },
+    { name: "hairline", kind: "line", closed: false, points: hairlineCurve() },
+  ];
+}
+
+export const FACE_CURVES: FaceCurve[] = faceFeatures();
+
+/** Pupils, so a detector keypoint and the drawn eye agree. */
+export const EYE_CENTERS: Vec3[] = [-1, 1].map((side) => onFace(side * FACE.eye.x, FACE.eye.y));
 /**
  * The closed outline of a projected point cloud, as a star-shaped polygon
  * around its centroid: bucket the points by angle, keep the furthest in each

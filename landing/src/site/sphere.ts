@@ -94,54 +94,69 @@ export function buildDust(count: number): Vec3[] {
  * and the curves in faceFeatures() read the same numbers, so a drawn eyebrow
  * cannot end up somewhere the mesh has no brow.
  */
+/**
+ * Measured off a three-quarter bust, then converted into head space by taking
+ * the cheekbone width as 1.44 units: the eyes sit on the midline of the skull,
+ * the nose runs from just under the brows to two thirds of the way down the
+ * face, the mouth is a third of the way from the nose to the chin.
+ */
 export const FACE = {
   eye: {
-    // Head width is 1.44 here, and a face is roughly five eyes wide: two eyes
-    // of 0.3 with one eye of gap between them, centred at ±0.3.
     x: 0.3,
     y: 0.15,
-    halfWidth: 0.16,
-    upperLid: 0.1,
-    lowerLid: 0.072,
+    halfWidth: 0.135,
+    upperLid: 0.075,
+    lowerLid: 0.055,
     socket: 0.1,
-    spreadX: 0.12,
-    spreadY: 0.09,
+    spreadX: 0.11,
+    spreadY: 0.08,
   },
   brow: {
-    x: 0.26,
-    y: 0.27,
-    halfWidth: 0.2,
-    rise: 0.055,
+    x: 0.3,
+    y: 0.245,
+    halfWidth: 0.21,
+    rise: 0.045,
     width: 0.42,
-    spread: 0.09,
-    depth: 0.05,
+    spread: 0.065,
+    depth: 0.075,
   },
   nose: {
-    tipY: -0.1,
-    bridgeTop: 0.24,
-    width: 0.1,
-    length: 0.27,
+    tipY: -0.22,
+    bridgeTop: 0.22,
+    width: 0.115,
+    length: 0.3,
     depth: 0.34,
-    wingX: 0.105,
-    wingY: -0.145,
+    wingX: 0.145,
+    wingY: -0.245,
   },
   mouth: {
-    y: -0.34,
-    halfWidth: 0.23,
-    width: 0.17,
-    padOffset: 0.042,
-    padSpread: 0.05,
+    y: -0.5,
+    halfWidth: 0.15,
+    width: 0.125,
+    padOffset: 0.032,
+    padSpread: 0.045,
     // The lower lip is the fuller one, and it has to be: the lower face falls
     // away under the mouth, so an even pair leaves the bottom lip behind the
     // slit instead of in front of it.
     upperPadDepth: 0.085,
-    lowerPadDepth: 0.125,
+    lowerPadDepth: 0.16,
     slitDepth: 0.035,
-    slitSpread: 0.016,
+    slitSpread: 0.014,
   },
-  chin: { y: -0.64, halfWidth: 0.17, width: 0.23 },
-  hairline: { y: 0.58, halfWidth: 0.46, arch: 0.09 },
+  chin: { y: -0.62, halfWidth: 0.14, width: 0.22 },
+  hairline: { y: 0.48, halfWidth: 0.44, arch: 0.07 },
 } as const;
+
+/**
+ * The head ends at the chin instead of carrying on to the sphere's south pole,
+ * which would otherwise drag the jaw into a point. Everything below the mouth
+ * is compressed into that shorter span.
+ */
+const CHIN = 0.78;
+
+function shapeY(y: number): number {
+  return y > 0 ? y - 0.05 * y * y : y * CHIN;
+}
 
 /**
  * Turn a point on the unit sphere into a point on a head.
@@ -158,17 +173,17 @@ export function headPoint([x, y, z]: Vec3): Vec3 {
   const WIDTH = 0.72;
   const DEPTH = 0.8;
 
-  let px = x * WIDTH;
-  let py = y;
-  let pz = z * DEPTH;
+  const py = shapeY(y);
 
-  // Jaw: below the cheeks the head narrows toward the chin.
+  // An oval skull — widest at the cheekbones — with the jaw pulled in hard
+  // toward a narrow chin, and the crown domed. Measured off the bust: the jaw
+  // is two thirds the width of the cheekbones and the chin a third.
   const below = Math.max(0, -py);
-  px *= 1 - 0.5 * below * below;
-  pz *= 1 - 0.18 * below * below;
+  const above = Math.max(0, py);
+  const taper = (1 - 0.62 * below ** 1.6) * (1 - 0.12 * above ** 3);
 
-  // Crown: a little flatter than a sphere.
-  if (py > 0) py -= 0.05 * py * py;
+  const px = x * WIDTH * taper;
+  let pz = z * DEPTH * taper;
 
   const front = pz < 0 ? 1 : 0;
 
@@ -216,6 +231,13 @@ export function headPoint([x, y, z]: Vec3): Vec3 {
   );
   pz += FACE.mouth.slitDepth * slit * front;
 
+  // Cheekbones, sitting proud under the outer corner of each eye.
+  for (const side of [-1, 1]) {
+    const dx = (px - side * 0.42) / 0.17;
+    const dy = (py + 0.05) / 0.15;
+    pz -= 0.05 * Math.exp(-(dx * dx + dy * dy)) * front;
+  }
+
   // Chin.
   const chin = Math.exp(-(((px / FACE.chin.width) ** 2) + (((py - FACE.chin.y) / 0.1) ** 2)));
   pz -= 0.06 * chin * front;
@@ -229,11 +251,12 @@ export function headPoint([x, y, z]: Vec3): Vec3 {
  * the surface: a landmark placed at the eye socket lands on the eye socket.
  */
 export function headSpaceDirection(px: number, py: number): Vec3 {
-  // headPoint flattens the crown with py -= 0.05 * py²; run that backwards.
-  const y = py > 0 ? (1 - Math.sqrt(Math.max(0, 1 - 0.2 * py))) / 0.1 : py;
+  // shapeY() flattens the crown and shortens the jaw; run it backwards.
+  const y = py > 0 ? (1 - Math.sqrt(Math.max(0, 1 - 0.2 * py))) / 0.1 : py / CHIN;
   const below = Math.max(0, -py);
-  const jaw = 1 - 0.5 * below * below;
-  const x = px / (0.72 * jaw);
+  const above = Math.max(0, py);
+  const taper = (1 - 0.62 * below ** 1.6) * (1 - 0.12 * above ** 3);
+  const x = px / (0.72 * taper);
   const z = -Math.sqrt(Math.max(0, 1 - x * x - y * y));
   return [x, y, z];
 }
@@ -256,12 +279,12 @@ function eyeCurve(side: -1 | 1): Vec3[] {
   const points: Vec3[] = [];
   const at = (t: number) => side * (x - halfWidth + 2 * halfWidth * t);
   // Outer corners ride up and inner ones drop, on both sides of the face.
-  const tilt = (px: number) => (0.03 * (Math.abs(px) - x)) / halfWidth;
+  const tilt = (px: number) => (0.015 * (Math.abs(px) - x)) / halfWidth;
 
   for (let i = 0; i < SAMPLES; i += 1) {
     const t = i / (SAMPLES - 1);
     const px = at(t);
-    points.push(onFace(px, y + upperLid * Math.sin(Math.PI * t) ** 0.8 + tilt(px)));
+    points.push(onFace(px, y + upperLid * Math.sin(Math.PI * t) + tilt(px)));
   }
   for (let i = SAMPLES - 2; i >= 1; i -= 1) {
     const t = i / (SAMPLES - 1);
@@ -293,13 +316,14 @@ function noseCurve(): Vec3[] {
   return points;
 }
 
-/** The fold under one nostril. */
-function nostrilCurve(side: -1 | 1): Vec3[] {
+/** The base of the nose: under the tip, out to both wings. */
+function noseBaseCurve(): Vec3[] {
   const points: Vec3[] = [];
-  for (let i = 0; i < 5; i += 1) {
-    const t = i / 4;
-    const px = side * (FACE.nose.wingX - 0.04 + 0.08 * t);
-    points.push(onFace(px, FACE.nose.wingY - 0.03 * Math.sin(Math.PI * t) ** 0.7));
+  for (let i = 0; i < 11; i += 1) {
+    const t = i / 10;
+    const px = (-1 + 2 * t) * FACE.nose.wingX;
+    // Rises a little at the columella under the tip, dips into each wing.
+    points.push(onFace(px, FACE.nose.wingY + 0.045 * Math.sin(Math.PI * t) ** 1.4));
   }
   return points;
 }
@@ -354,8 +378,7 @@ export function faceFeatures(): FaceCurve[] {
     { name: "left brow", kind: "brow", closed: false, points: browCurve(-1) },
     { name: "right brow", kind: "brow", closed: false, points: browCurve(1) },
     { name: "nose", kind: "line", closed: false, points: noseCurve() },
-    { name: "left nostril", kind: "line", closed: false, points: nostrilCurve(-1) },
-    { name: "right nostril", kind: "line", closed: false, points: nostrilCurve(1) },
+    { name: "nose base", kind: "line", closed: false, points: noseBaseCurve() },
     { name: "upper lip", kind: "line", closed: false, points: lipCurve(true) },
     { name: "lower lip", kind: "line", closed: false, points: lipCurve(false) },
     { name: "chin", kind: "line", closed: false, points: chinCurve() },

@@ -35,34 +35,58 @@ CSS variable.
   `npm run test:orb` (27 checks) asserts unit vertices, deduped edges, a closed
   surface (every edge shared by exactly two faces), deterministic dust, a
   deformed head rather than a ball (nose front-most, jaw tapering, exact
-  mirror symmetry, features confined to the front hemisphere), and that the
+  mirror symmetry, the sockets carved in and the brow ridge standing out, both
+  lips in front of the slit between them, features confined to the front
+  hemisphere), that the landmarks invert the sculpt exactly, and that the
   contour sits on the mesh's own points with no dent in it.
   There is no hand-authored face outline to fall out of sync: the contour is
   `silhouette(projectedPoints)`, so it cannot be wrong.
 
 ## The face
 
-`FACE` in `sphere.ts` holds every landmark once, in head-space units — eye
-centres at ±0.3 with a 0.32 eye width (a face is about five eyes wide), the
-brow ridge at y 0.27, the nose tip at −0.1, the mouth at −0.34, the chin at
-−0.64. The sculpt reads those numbers (sockets, brow ridge, nose ridge and
-wings, two lip pads with a slit between them, chin), and so does the drawing:
-`faceFeatures()` returns eleven curves — two closed eyes, two brows, the nose
-bridge, two nostrils, two lips, the chin line, the hairline.
+The proportions are measured off a three-quarter bust of a Roman head rather
+than invented. Taking the cheekbone width as 1.44 head-space units:
 
-They are placed through `headSpaceDirection(px, py)`, the exact inverse of the
-sculpt, so a landmark asked for at the eye socket lands *on* the eye socket
-rather than near it — `test:orb` checks the round trip to 1e-9, plus that the
-sockets are dents, the brow ridge a ridge, the nose bridge the front-most line
-at its height, and both lips in front of the slit between them.
-- `src/site/useScrollProgress.ts` writes `--p` (0 → 1 over ~0.92 viewports) onto
-  `<html>`. Opacity, drift and the header swap are `calc()` on that variable,
-  so scrolling never re-renders React — the only state is one boolean for the
-  like pill crossing.
-- `src/site/content.ts` holds every string — headline lines, lede, all three
-  panels, nav (with the absolute URLs into the deployed app), the instrument
-  labels around the orb, and the honest-limit footnote. Rewriting the page for
-  a different product is one file.
+| landmark | head space | source |
+| --- | --- | --- |
+| widest (temples) | y 0.58 | 338 px of the bust |
+| brow ridge | y 0.245 | 17 px above the eye line |
+| eye line | y 0.15 | 208 px of 355 crown-to-chin |
+| nose tip | y −0.22 | 77 px below the eye line |
+| mouth | y −0.50 | a third of the way from nose to chin |
+| chin | y −0.68 | 355 px |
+
+`FACE` holds every landmark once. The sculpt reads it and so does the drawing:
+`faceFeatures()` returns ten curves — two closed eyes, two brows, the ridge of
+the nose, its base, both lips, the chin crease and the hairline. They are placed
+through `headSpaceDirection(px, py)`, the exact inverse of the sculpt (crown
+flatten and jaw compression included), so a landmark asked for at the eye socket
+lands *on* the eye socket; `test:orb` checks that round trip to 1e-9.
+
+Three things about the silhouette, all of them learnt by rendering it:
+
+- The skull is an oval, widest at the cheekbones, with the jaw pulled in hard
+  (`1 − 0.62 · below^1.6`) toward a narrow chin.
+- The sphere's south pole is not allowed to be the chin. Below the mouth the
+  height is compressed into 0.78 of its span (`CHIN`), so the head *ends* at the
+  chin instead of tapering to a point; without it the jaw reads as a spike.
+- Ears were tried and dropped. The mesh has no ear geometry, so an ear outline
+  sits on bare wireframe and reads as a floating oval — worse than no ears.
+
+## Seeing it without a browser
+
+A canvas cannot be reviewed from the DOM, and there is often no display. So the
+drawing lives in `src/site/scene.ts` — no DOM, just a context and a scroll
+position — and a headless Skia canvas can run it:
+
+```bash
+npm i -D @napi-rs/canvas   # once, not a dependency of the app
+npm run render:preview     # writes preview/01-rest.png … 04-lattice.png
+```
+
+That is how the face was checked: rendered, looked at, adjusted. It is also how
+the upside-down projection and the far-side features showing through the
+wireframe were caught — neither is visible in a test.
 
 ## Scroll states
 

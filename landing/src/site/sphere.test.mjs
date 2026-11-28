@@ -120,12 +120,12 @@ test("a unit sphere deforms into a head, not a ball", () => {
 });
 
 test("the nose is the front-most point of the face", () => {
-  const nose = headPoint([0, 0, -1])[2];
+  const nose = headPoint(headSpaceDirection(0, FACE.nose.tipY))[2];
   const forehead = headPoint([0, 0.5, -0.86])[2];
   const chin = headPoint([0, -0.6, -0.8])[2];
   if (!(nose < forehead)) throw new Error(`nose ${nose.toFixed(2)} is not in front of forehead ${forehead.toFixed(2)}`);
   if (!(nose < chin)) throw new Error(`nose ${nose.toFixed(2)} is not in front of chin ${chin.toFixed(2)}`);
-  if (nose > -1.0) throw new Error(`nose should project past the skull, got ${nose.toFixed(3)}`);
+  if (nose > -1.05) throw new Error(`nose should project past the skull, got ${nose.toFixed(3)}`);
 });
 
 test("the jaw narrows toward the chin", () => {
@@ -182,8 +182,10 @@ test("a silhouette of a circle is that circle", () => {
 test("a silhouette keeps the angular order, so the path cannot cross itself", () => {
   const points = icosphere(2).verts.map(headPoint).map(([x, y]) => [x, y]);
   const outline = silhouette(points, 40);
-  const cx = outline.reduce((sum, p) => sum + p[0], 0) / outline.length;
-  const cy = outline.reduce((sum, p) => sum + p[1], 0) / outline.length;
+  // Star-shaped about the cloud's centroid, which is the point the bucketing
+  // works from — not the centroid of the outline it produces.
+  const cx = points.reduce((sum, p) => sum + p[0], 0) / points.length;
+  const cy = points.reduce((sum, p) => sum + p[1], 0) / points.length;
   let previous = -Infinity;
   for (const [x, y] of outline) {
     let angle = Math.atan2(y - cy, x - cx);
@@ -223,10 +225,12 @@ test("the outline is drawn on the head's own points, not near them", () => {
   }
 
   // A rim, not a shape with a spike or a dent through the middle of the face.
+  // A head is legitimately lopsided here — cranium 0.77 out, chin 0.3 — so the
+  // floor is low; what it catches is a spike or a collapse, not the taper.
   const radii = outline.map(([x, y]) => Math.hypot(x - cx, y - cy));
   const smallest = Math.min(...radii);
   const largest = Math.max(...radii);
-  if (smallest < largest * 0.5) throw new Error(`outline dents to ${smallest.toFixed(2)} of ${largest.toFixed(2)}`);
+  if (smallest < largest * 0.3) throw new Error(`outline dents to ${smallest.toFixed(2)} of ${largest.toFixed(2)}`);
 });
 
 /* ------------------------------------------------------------------- face */
@@ -265,7 +269,6 @@ test("eyes and brows come in mirrored pairs", () => {
   for (const [left, right] of [
     ["left eye", "right eye"],
     ["left brow", "right brow"],
-    ["left nostril", "right nostril"],
   ]) {
     const a = curve(left);
     const b = curve(right);
@@ -301,16 +304,20 @@ test("the sockets are dents and the brow ridge is a ridge", () => {
   if (!(eye[2] > bare(FACE.eye.x, FACE.eye.y) + 0.05)) {
     throw new Error(`the eye socket is not carved in: ${eye[2].toFixed(3)}`);
   }
-  const brow = headPoint(headSpaceDirection(FACE.brow.x, FACE.brow.y));
-  if (!(brow[2] < bare(FACE.brow.x, FACE.brow.y) - 0.01)) {
-    throw new Error(`the brow ridge is not standing out: ${brow[2].toFixed(3)}`);
+  // A ridge is a local maximum in z as you walk up the forehead.
+  const along = (dy) => headPoint(headSpaceDirection(FACE.brow.x * 0.7, FACE.brow.y + dy))[2];
+  const ridge = along(0);
+  if (!(ridge < along(0.07) && ridge < along(-0.07))) {
+    throw new Error(`the brow ridge is not standing out: ${ridge.toFixed(3)}`);
   }
 });
 
 test("the lips stand in front of the slit cut between them", () => {
   for (const name of ["upper lip", "lower lip"]) {
     for (const [x, y, z] of curve(name)) {
-      if (Math.abs(x) > 0.16) continue; // near the corners the slit has faded out
+      // The lips converge into the corners, where there is no slit to be in
+      // front of; the middle of each lip is what has to stand proud.
+      if (Math.abs(x) > FACE.mouth.halfWidth * 0.6) continue;
       const slit = headPoint(headSpaceDirection(x, FACE.mouth.y));
       if (!(z < slit[2])) {
         throw new Error(`${name} at x ${x.toFixed(2)} is behind the slit, not in front of it`);

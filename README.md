@@ -169,6 +169,21 @@ tabs landing on two different serverless instances still see the same state.
 
 ---
 
+## Live deployment
+
+The project is deployed on Vercel as **`watched`** (project `prj_EVhQ4CoihXpmC3X3SqAGuTin3Rwu`), building from
+this branch: production URL `https://watched-zeta.vercel.app`.
+
+Two things to know about that deployment:
+
+1. **Deployment protection is on** for the team (`All Deployments` → Vercel Authentication), so the URL asks
+   for a Vercel login. For a public demo link, turn it off in *Project → Settings → Deployment Protection*.
+2. **No `DATABASE_URL` is set yet**, so `/api/health` reports `storage: "memory"` and sessions live inside a
+   single lambda instance. The landing page, guard console, blur, and telemetry all work; pairing the monitor
+   on a *different* instance may 404. Add the Neon string (below) and redeploy to make the trail durable.
+
+### Deploy it yourself
+
 ## Deploy to Vercel
 
 1. **Database (recommended).** Create a free Neon Postgres project and copy the pooled

@@ -1,0 +1,20 @@
+node_modules
+.next
+out
+build
+*.log
+.env
+.env*.local
+.DS_Store
+next-env.d.ts
+tsconfig.tsbuildinfo
+.vercel
+
+# Vendored MediaPipe binaries are copied from node_modules on install
+public/mediapipe/*
+!public/mediapipe/.gitkeep
+
+# Local artifacts
+/tmp
+/test-results
+/.playwright

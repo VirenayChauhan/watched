@@ -20,7 +20,8 @@ export type EventKind =
   | "panic"
   | "setting_changed"
   | "camera_lost"
-  | "camera_restored";
+  | "camera_restored"
+  | "document_opened";
 
 /** Threshold policy: how many faces trip the shield, and how long it stays up. */
 export interface ShieldPolicy {
@@ -146,6 +147,7 @@ export const EVENT_LABELS: Record<EventKind, string> = {
   setting_changed: "Policy updated",
   camera_lost: "Camera lost",
   camera_restored: "Camera restored",
+  document_opened: "Document opened",
 };
 
 /** Events that represent an actual exposure risk, not housekeeping. */

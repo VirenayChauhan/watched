@@ -85,6 +85,25 @@ curl -X POST /api/sessions/ABC123/events -d '{"events":[{"kind":"faces_seen","fa
 
 That rejection is covered by `npm run smoke`, so the demo's strongest claim is also a test.
 
+### Opening your own document
+
+The two synthetic documents are a demo, not a product. Click **open document** in the guarded
+window — or drag a file onto it — and the shield protects *that*:
+
+- **PDF** and **image** files are rendered from a `blob:` URL, **text/CSV/JSON/Markdown** is read
+  and shown as text. All of it inside `.guard-surface`, so a second face blurs a real file exactly
+  as it blurs the fake one.
+- Nothing is uploaded. There is no upload route to call: the file never leaves the tab, and the
+  only trace on the server is one event, `document_opened`, carrying a *kind* and a *byte count*.
+  The filename is deliberately not in it — `layoffs-2027.xlsx` is the secret.
+- `.docx` / `.xlsx` / `.pptx` are refused with a reason rather than silently converted, because
+  rendering them in a tab means uploading them somewhere.
+- Text is clamped at 200,000 characters and files over 40 MB are refused, so a giant log cannot
+  wedge the guard's reaction time.
+
+`npm run test:doc` covers the routing and the wire format (14 checks), including "the timeline
+message names no file".
+
 ---
 
 ## Quick start
@@ -218,6 +237,7 @@ npm run typecheck     # strict TS across app, hooks, stores
 npm run test:shield   # 8 tests for the engage/release machine (pure function)
 npm run test:ui       # 13 tests for the buttons' fallbacks (popups, clipboard, downloads)
 npm run test:store    # 12 tests for the Postgres adapter, against real Postgres (PGlite)
+npm run test:doc      # 14 tests for opening a local document: routing + what leaves the tab
 npm run build         # production build
 npm run verify        # all of the above
 

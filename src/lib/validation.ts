@@ -14,6 +14,7 @@ export const eventKindSchema = z.enum([
   "setting_changed",
   "camera_lost",
   "camera_restored",
+  "document_opened",
 ]);
 
 /**

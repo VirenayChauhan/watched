@@ -1,16 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { DocumentView } from "@/components/DocumentView";
+import { LocalDocument } from "@/components/LocalDocument";
 import { Timeline } from "@/components/Timeline";
 import {
   Camera,
   CameraOff,
   Check,
   Clock,
+  Close,
   Copy,
   Eye,
+  FileOpen,
   Fingerprint,
   Lock,
   Play,
@@ -31,6 +34,17 @@ import {
 import { useGuardSession } from "@/hooks/useGuardSession";
 import { copyText, openInNewTab } from "@/lib/browser";
 import { buildDocument, type DemoDocument } from "@/lib/documents";
+import {
+  DOCUMENT_ACCEPT,
+  clampText,
+  classifyDocument,
+  documentOpenedDetail,
+  documentOpenedMessage,
+  formatBytes,
+  trimForDisplay,
+  type LocalDocKind,
+  type LocalDocMeta,
+} from "@/lib/local-doc";
 import { initialMachine, stepShield, type MachineState } from "@/lib/shieldMachine";
 import { formatClock, formatDuration } from "@/lib/stats";
 import { resolvePolicy, type Sensitivity, type SessionSettings } from "@/lib/types";
@@ -41,6 +55,14 @@ interface Toast {
   id: number;
   text: string;
   tone?: "warn" | "danger";
+}
+
+/** A file the user opened from their own disk: a blob URL plus its text, if any. */
+interface OpenedLocalDoc {
+  meta: LocalDocMeta;
+  url: string;
+  text: string | null;
+  truncated: boolean;
 }
 
 const AUTO_SCRIPT = [
@@ -58,6 +80,8 @@ export function GuardConsole() {
 
   const [docKind, setDocKind] = useState<DocKind>("payroll");
   const [doc, setDoc] = useState<DemoDocument | null>(null);
+  const [localDoc, setLocalDoc] = useState<OpenedLocalDoc | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const [simulate, setSimulate] = useState<number | null>(null);
   const [autoDemo, setAutoDemo] = useState(false);
   const [shield, setShield] = useState<"clear" | "shielded">("clear");
@@ -388,6 +412,92 @@ export function GuardConsole() {
     };
   }, [docKind]);
 
+  /* ------------------------------------------------- opening a real document */
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const localUrlRef = useRef<string | null>(null);
+  const dragDepthRef = useRef(0);
+
+  const releaseLocalUrl = useCallback(() => {
+    if (localUrlRef.current) {
+      URL.revokeObjectURL(localUrlRef.current);
+      localUrlRef.current = null;
+    }
+  }, []);
+
+  const closeLocalDocument = useCallback(() => {
+    releaseLocalUrl();
+    setLocalDoc(null);
+  }, [releaseLocalUrl]);
+
+  const openLocalFile = useCallback(
+    async (file: File) => {
+      const verdict = classifyDocument({ name: file.name, type: file.type, size: file.size });
+      if (!verdict.ok) {
+        toast(verdict.reason, "warn");
+        return;
+      }
+
+      releaseLocalUrl();
+      const url = URL.createObjectURL(file);
+      localUrlRef.current = url;
+
+      let text: string | null = null;
+      let truncated = false;
+      if (verdict.kind === "text") {
+        const clamped = clampText(await file.text().catch(() => ""));
+        text = clamped.text;
+        truncated = clamped.truncated;
+      }
+
+      setLocalDoc({
+        meta: { name: file.name, size: file.size, kind: verdict.kind },
+        url,
+        text,
+        truncated,
+      });
+
+      // The name and the bytes stay in this tab; the trail gets the event only.
+      emit({
+        kind: "document_opened",
+        faceCount: facesRef.current,
+        shield: shieldRef.current,
+        message: documentOpenedMessage(verdict.kind),
+        detail: documentOpenedDetail(verdict.kind, file.size),
+      });
+      toast(`${verdict.kind === "pdf" ? "PDF" : verdict.kind} opened locally — it never leaves this device.`);
+    },
+    [emit, releaseLocalUrl, toast],
+  );
+
+  // Blob URLs are only valid for this document's lifetime.
+  useEffect(() => releaseLocalUrl, [releaseLocalUrl]);
+
+  const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer?.types?.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDropActive(true);
+  }, []);
+
+  const handleDragLeave = useCallback((event: DragEvent<HTMLDivElement>) => {
+    // Enter/leave fire for every child; only clear when the cursor really left.
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    dragDepthRef.current = 0;
+    setDropActive(false);
+  }, []);
+
+  const handleDrop = useCallback(
+    (event: DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      dragDepthRef.current = 0;
+      setDropActive(false);
+      const file = event.dataTransfer?.files?.[0];
+      if (file) void openLocalFile(file);
+    },
+    [openLocalFile],
+  );
+
   /* --------------------------------------------------------------- auto demo */
 
   useEffect(() => {
@@ -568,7 +678,14 @@ export function GuardConsole() {
       </div>
 
       <div className="guard-main">
-        <div className="doc-stage">
+        <div
+          className="doc-stage"
+          onDragOver={handleDragOver}
+          onDragEnter={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          data-dropping={dropActive}
+        >
           <div className="doc-frame">
             <div className="doc-chrome">
               <span className="doc-chrome-dots">
@@ -576,20 +693,74 @@ export function GuardConsole() {
                 <i />
                 <i />
               </span>
-              <span className="doc-urlbar">
-                {docKind === "payroll"
-                  ? "hr.northwind-labs.com/payroll/q4-statement"
-                  : "portal.riverside-health.org/patients/jvale/intake"}
+              <span className="doc-urlbar" title={localDoc ? localDoc.meta.name : undefined}>
+                {localDoc
+                  ? `file://${trimForDisplay(localDoc.meta.name, 46)}`
+                  : docKind === "payroll"
+                    ? "hr.northwind-labs.com/payroll/q4-statement"
+                    : "portal.riverside-health.org/patients/jvale/intake"}
               </span>
               <span className="row" style={{ gap: 6 }}>
                 <Lock style={{ width: 11, height: 11 }} />
-                local render
+                {localDoc ? `${formatBytes(localDoc.meta.size)} · 0 B sent` : "local render"}
               </span>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => fileInputRef.current?.click()}
+                type="button"
+                title="Open a PDF, image or text file from this device. It is rendered in the tab and never uploaded."
+              >
+                <FileOpen style={{ width: 13, height: 13 }} />
+                open document
+              </button>
+              {localDoc ? (
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={closeLocalDocument}
+                  type="button"
+                  title="Close the local file and go back to the synthetic document"
+                >
+                  <Close style={{ width: 13, height: 13 }} />
+                  close
+                </button>
+              ) : null}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept={DOCUMENT_ACCEPT}
+                className="doc-file-input"
+                aria-label="Open a document on the guarded screen"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void openLocalFile(file);
+                }}
+              />
             </div>
 
             <div className="guard-surface">
-              {doc ? <DocumentView doc={doc} /> : <div className="timeline-empty">Loading document…</div>}
+              {localDoc ? (
+                <LocalDocument
+                  name={localDoc.meta.name}
+                  kind={localDoc.meta.kind}
+                  url={localDoc.url}
+                  text={localDoc.text}
+                  truncated={localDoc.truncated}
+                />
+              ) : doc ? (
+                <DocumentView doc={doc} />
+              ) : (
+                <div className="timeline-empty">Loading document…</div>
+              )}
             </div>
+
+            {dropActive ? (
+              <div className="doc-drop" aria-hidden>
+                <FileOpen style={{ width: 26, height: 26 }} />
+                <strong>Drop it on the guarded screen</strong>
+                <span>PDF, image or text · rendered in this tab · never uploaded</span>
+              </div>
+            ) : null}
 
             <div className="shield-veil" aria-hidden={shield !== "shielded"}>
               <div className="shield-card">
@@ -638,7 +809,10 @@ export function GuardConsole() {
               <button
                 className="seg-btn"
                 data-active={docKind === "payroll"}
-                onClick={() => setDocKind("payroll")}
+                onClick={() => {
+                  closeLocalDocument();
+                  setDocKind("payroll");
+                }}
                 type="button"
               >
                 payroll
@@ -646,7 +820,10 @@ export function GuardConsole() {
               <button
                 className="seg-btn"
                 data-active={docKind === "medical"}
-                onClick={() => setDocKind("medical")}
+                onClick={() => {
+                  closeLocalDocument();
+                  setDocKind("medical");
+                }}
                 type="button"
               >
                 medical

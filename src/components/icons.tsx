@@ -119,6 +119,16 @@ export function Download(props: IconProps) {
   );
 }
 
+export function FileOpen(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9l-5.5-5.5z" />
+      <path d="M13.5 3.5V9H19" />
+      <path d="M9 13.5h6M12 16.5v-6" />
+    </svg>
+  );
+}
+
 export function Activity(props: IconProps) {
   return (
     <svg {...base(props)}>

@@ -21,6 +21,14 @@ npm run dev        # or: vercel --prod, then open the URL
 
 > Say the number out loud: *"Ninety-four milliseconds. That is not a marketing figure — it's `performance.now()` on the frame that tripped the shield."*
 
+**0:38 — make it their document.** Click **open document** in the address bar of the guarded
+window (or drag a file onto it) and pick a real PDF — a payslip, an offer letter, anything with a
+number in it. "This is not our synthetic sample. This is a file from my laptop, and it has not
+been uploaded: the tab rendered it from a `blob:` URL." Wave the second person in again — the
+real document blurs the same way. Then open **Network** and show that opening the file produced
+one tiny event (`document_opened`, a kind and a byte count) and no body at all. The filename
+never leaves the tab, which is why "layoffs-2027.xlsx" is safe to open in front of an audience.
+
 **0:45 — the second screen.** Hold up the phone. "This is the other half of the product. From across the room I can see the count, change the policy, and —" **press the kill switch** "— blur the laptop before I even reach it."
 
 **1:00 — the receipt.** Open `/report/<code>`. "Incidents, shielded time, mean detection→blur latency, the event table. And this panel: what was recorded. Counts, transitions, a stopwatch reading. What was never recorded: frames, crops, embeddings, identities."

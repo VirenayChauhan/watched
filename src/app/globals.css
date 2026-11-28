@@ -896,6 +896,115 @@ p {
   white-space: nowrap;
 }
 
+/* ---------------------------------------------- a document opened from disk ---
+   PDFs and images arrive as blob: URLs, text as a string read in the tab. None
+   of it is uploaded, and all of it lives inside .guard-surface, so the shield
+   blurs a real file exactly like the synthetic one. */
+
+.doc-file-input {
+  display: none;
+}
+
+.local-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+}
+
+.local-doc-object {
+  flex: 1;
+  width: 100%;
+  min-height: 58dvh;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #0b1017;
+}
+
+.local-doc-fallback {
+  display: grid;
+  gap: 6px;
+  padding: 28px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.local-doc-fallback span {
+  color: var(--muted);
+}
+
+.local-doc-image-frame {
+  align-items: center;
+  justify-content: center;
+}
+
+.local-doc-image {
+  max-width: 100%;
+  max-height: 62dvh;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.local-doc-text {
+  margin: 0;
+  flex: 1;
+  max-height: 62dvh;
+  overflow: auto;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.32);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.local-doc-note {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.doc-stage[data-dropping="true"] .doc-frame {
+  border-color: var(--mint);
+  box-shadow: 0 0 0 3px var(--mint-soft), var(--shadow);
+}
+
+.doc-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 26px;
+  text-align: center;
+  border-radius: var(--radius);
+  border: 1px dashed var(--mint);
+  background: rgba(5, 7, 11, 0.84);
+  color: var(--ink);
+}
+
+.doc-drop strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.doc-drop span {
+  max-width: 34ch;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
 /* The guarded region. One attribute in CSS does the actual protecting. */
 .guard-surface {
   flex: 1;

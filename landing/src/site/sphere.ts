@@ -107,43 +107,25 @@ export const FACE = {
     halfWidth: 0.135,
     upperLid: 0.075,
     lowerLid: 0.055,
-    socket: 0.1,
-    spreadX: 0.11,
-    spreadY: 0.08,
   },
   brow: {
     x: 0.3,
     y: 0.245,
     halfWidth: 0.21,
     rise: 0.045,
-    width: 0.42,
-    spread: 0.065,
-    depth: 0.075,
   },
   nose: {
-    tipY: -0.22,
+    tipY: -0.2,
     bridgeTop: 0.22,
-    width: 0.115,
-    length: 0.3,
-    depth: 0.34,
-    wingX: 0.145,
+    wingX: 0.125,
     wingY: -0.245,
   },
   mouth: {
     y: -0.5,
     halfWidth: 0.15,
-    width: 0.125,
-    padOffset: 0.032,
-    padSpread: 0.045,
-    // The lower lip is the fuller one, and it has to be: the lower face falls
-    // away under the mouth, so an even pair leaves the bottom lip behind the
-    // slit instead of in front of it.
-    upperPadDepth: 0.085,
-    lowerPadDepth: 0.16,
-    slitDepth: 0.035,
-    slitSpread: 0.014,
+    padOffset: 0.038,
   },
-  chin: { y: -0.62, halfWidth: 0.14, width: 0.22 },
+  chin: { y: -0.6, halfWidth: 0.11 },
   hairline: { y: 0.48, halfWidth: 0.44, arch: 0.07 },
 } as const;
 
@@ -159,16 +141,70 @@ function shapeY(y: number): number {
 }
 
 /**
- * Turn a point on the unit sphere into a point on a head.
+ * The sculpt, as a table of anatomy rather than a pile of exponentials: each
+ * entry is a landmark with a centre, a spread and a signed depth (negative
+ * pushes the surface forward, positive carves it in). Mirrored pairs are marked
+ * so the two halves stay exactly symmetric; `back` landmarks live on the
+ * cranium.
  *
- * The mesh topology stays a sphere — what changes is where each vertex sits.
- * An egg-shaped skull, a jaw that narrows toward the chin, then the features
- * that make it legible as a face: brow, eye sockets, a nose ridge with a tip,
- * lips. The face points toward **-z**, which is the side the camera sees.
- *
- * Only the front hemisphere gets the features (`front`), so the back of the
- * head stays a smooth cranium instead of collecting a second nose.
+ * Any position a drawn line also has comes from FACE, so the brow is drawn on
+ * the brow ridge rather than near it; only the shapes live here.
  */
+type Landmark = {
+  x: number;
+  y: number;
+  sx: number;
+  sy: number;
+  depth: number;
+  /** Mirrored across the midline. */
+  pair?: boolean;
+  /** On the back of the head, where "forward" is the other way round. */
+  back?: boolean;
+};
+
+const noseMid = (FACE.nose.bridgeTop + FACE.nose.tipY) / 2;
+
+const ANATOMY: Landmark[] = [
+  // Brow: two superciliary arches with a softer glabella between them.
+  { x: FACE.eye.x * 0.72, y: FACE.brow.y + 0.02, sx: 0.17, sy: 0.055, depth: -0.055, pair: true },
+  { x: 0, y: FACE.brow.y + 0.01, sx: 0.1, sy: 0.05, depth: -0.03 },
+  // Nasion: the dip at the root of the nose, between the brows.
+  { x: 0, y: FACE.nose.bridgeTop - 0.035, sx: 0.06, sy: 0.035, depth: 0.05 },
+  // Orbital cavity, an eyeball sitting in it, and the upper lid fold.
+  { x: FACE.eye.x, y: FACE.eye.y, sx: 0.12, sy: 0.088, depth: 0.1, pair: true },
+  { x: FACE.eye.x, y: FACE.eye.y - 0.008, sx: 0.072, sy: 0.055, depth: -0.04, pair: true },
+  { x: FACE.eye.x, y: FACE.eye.y + 0.062, sx: 0.125, sy: 0.026, depth: -0.022, pair: true },
+  // Nose: dorsum, tip, alae, and the crease behind each ala.
+  { x: 0, y: noseMid, sx: 0.068, sy: 0.175, depth: -0.34 },
+  { x: 0, y: FACE.nose.tipY + 0.03, sx: 0.085, sy: 0.055, depth: -0.14 },
+  { x: FACE.nose.wingX, y: FACE.nose.wingY + 0.005, sx: 0.055, sy: 0.045, depth: -0.09, pair: true },
+  { x: FACE.nose.wingX + 0.06, y: FACE.nose.wingY + 0.015, sx: 0.024, sy: 0.038, depth: 0.03, pair: true },
+  // Zygomatic arch: the cheekbone, and the hollow behind it.
+  { x: 0.4, y: -0.02, sx: 0.17, sy: 0.11, depth: -0.05, pair: true },
+  { x: 0.44, y: -0.16, sx: 0.16, sy: 0.12, depth: 0.035, pair: true },
+  // Philtrum, then the lips, with the mouth line cut between them.
+  { x: 0, y: FACE.mouth.y + 0.1, sx: 0.022, sy: 0.038, depth: 0.02 },
+  { x: 0, y: FACE.mouth.y + FACE.mouth.padOffset, sx: 0.128, sy: 0.03, depth: -0.08 },
+  { x: 0, y: FACE.mouth.y - FACE.mouth.padOffset - 0.01, sx: 0.115, sy: 0.036, depth: -0.1 },
+  { x: 0, y: FACE.mouth.y, sx: 0.15, sy: 0.012, depth: 0.03 },
+  // Mentolabial sulcus, then the chin itself.
+  { x: 0, y: FACE.chin.y, sx: 0.105, sy: 0.03, depth: 0.032 },
+  { x: 0, y: FACE.chin.y - 0.08, sx: 0.15, sy: 0.055, depth: -0.07 },
+  // Temple hollows, behind the brow, above the ear.
+  { x: 0.56, y: 0.3, sx: 0.15, sy: 0.19, depth: 0.04, pair: true },
+  // Cranium: the occiput bulges, and the forehead is flatter than a sphere.
+  { x: 0, y: 0.1, sx: 0.44, sy: 0.4, depth: 0.055, back: true },
+  { x: 0, y: 0.42, sx: 0.3, sy: 0.22, depth: 0.03 },
+];
+
+const smoothstep = (edge0: number, edge1: number, value: number) => {
+  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+};
+
+const gauss = (dx: number, dy: number, sx: number, sy: number) =>
+  Math.exp(-((dx / sx) ** 2) - ((dy / sy) ** 2));
+
 export function headPoint([x, y, z]: Vec3): Vec3 {
   const WIDTH = 0.72;
   const DEPTH = 0.8;
@@ -182,65 +218,31 @@ export function headPoint([x, y, z]: Vec3): Vec3 {
   const above = Math.max(0, py);
   const taper = (1 - 0.62 * below ** 1.6) * (1 - 0.12 * above ** 3);
 
-  const px = x * WIDTH * taper;
-  let pz = z * DEPTH * taper;
+  // Hair: everything above the hairline sits a little proud of the skull, with
+  // a firm edge where it starts. Without it the cranium is a blank dome and
+  // the head reads as an egg from every angle but straight on.
+  const hair = 1 + 0.1 * smoothstep(0.28, 0.62, py);
 
-  const front = pz < 0 ? 1 : 0;
+  const px = x * WIDTH * taper * hair;
+  const base = z * DEPTH * taper * hair;
 
-  // Brow ridge, then the two sockets under it.
-  const brow =
-    Math.exp(-(((py - FACE.brow.y) / FACE.brow.spread) ** 2)) *
-    Math.exp(-((px / FACE.brow.width) ** 2));
-  pz -= FACE.brow.depth * brow * front;
+  // The face points at −z and the cranium at +z; a landmark on one is never
+  // allowed to dent the other.
+  const front = base < 0 ? 1 : 0;
+  const back = base > 0 ? 1 : 0;
 
-  for (const side of [-1, 1]) {
-    const dx = (px - side * FACE.eye.x) / FACE.eye.spreadX;
-    const dy = (py - FACE.eye.y) / FACE.eye.spreadY;
-    pz += FACE.eye.socket * Math.exp(-(dx * dx + dy * dy)) * front;
+  let pz = base;
+  for (const landmark of ANATOMY) {
+    const mask = landmark.back ? back : front;
+    if (!mask) continue;
+    const weight = landmark.pair
+      ? Math.max(
+          gauss(px - landmark.x, py - landmark.y, landmark.sx, landmark.sy),
+          gauss(px + landmark.x, py - landmark.y, landmark.sx, landmark.sy),
+        )
+      : gauss(px - landmark.x, py - landmark.y, landmark.sx, landmark.sy);
+    if (weight > 0.002) pz += landmark.depth * weight * mask;
   }
-
-  // Nose: a ridge down the midline rising to a tip, with two soft wings.
-  const nose = Math.exp(
-    -(((px / FACE.nose.width) ** 2) + (((py - FACE.nose.tipY) / FACE.nose.length) ** 2)) * 1.5,
-  );
-  pz -= FACE.nose.depth * nose * front;
-
-  for (const side of [-1, 1]) {
-    const dx = (px - side * FACE.nose.wingX) / 0.05;
-    const dy = (py - FACE.nose.wingY) / 0.035;
-    pz += 0.03 * Math.exp(-(dx * dx + dy * dy)) * front;
-  }
-
-  // Lips: an upper and a fuller lower pad, with a slit cut between them.
-  for (const side of [-1, 1]) {
-    const pad = Math.exp(
-      -(
-        (px / FACE.mouth.width) ** 2 +
-        ((py - (FACE.mouth.y + side * FACE.mouth.padOffset)) / FACE.mouth.padSpread) ** 2
-      ),
-    );
-    const depth = side > 0 ? FACE.mouth.upperPadDepth : FACE.mouth.lowerPadDepth;
-    pz -= depth * pad * front;
-  }
-
-  const slit = Math.exp(
-    -(
-      (px / (FACE.mouth.width * 1.25)) ** 2 +
-      ((py - FACE.mouth.y) / FACE.mouth.slitSpread) ** 2
-    ),
-  );
-  pz += FACE.mouth.slitDepth * slit * front;
-
-  // Cheekbones, sitting proud under the outer corner of each eye.
-  for (const side of [-1, 1]) {
-    const dx = (px - side * 0.42) / 0.17;
-    const dy = (py + 0.05) / 0.15;
-    pz -= 0.05 * Math.exp(-(dx * dx + dy * dy)) * front;
-  }
-
-  // Chin.
-  const chin = Math.exp(-(((px / FACE.chin.width) ** 2) + (((py - FACE.chin.y) / 0.1) ** 2)));
-  pz -= 0.06 * chin * front;
 
   return [px, py, pz];
 }
@@ -256,7 +258,8 @@ export function headSpaceDirection(px: number, py: number): Vec3 {
   const below = Math.max(0, -py);
   const above = Math.max(0, py);
   const taper = (1 - 0.62 * below ** 1.6) * (1 - 0.12 * above ** 3);
-  const x = px / (0.72 * taper);
+  const hair = 1 + 0.1 * smoothstep(0.28, 0.62, py);
+  const x = px / (0.72 * taper * hair);
   const z = -Math.sqrt(Math.max(0, 1 - x * x - y * y));
   return [x, y, z];
 }
@@ -284,12 +287,28 @@ function eyeCurve(side: -1 | 1): Vec3[] {
   for (let i = 0; i < SAMPLES; i += 1) {
     const t = i / (SAMPLES - 1);
     const px = at(t);
-    points.push(onFace(px, y + upperLid * Math.sin(Math.PI * t) + tilt(px)));
+    // A flatter, heavier upper lid: sin^0.65 fills out the middle and takes the
+    // needle points off the corners.
+    points.push(onFace(px, y + upperLid * Math.sin(Math.PI * t) ** 0.65 + tilt(px)));
   }
   for (let i = SAMPLES - 2; i >= 1; i -= 1) {
     const t = i / (SAMPLES - 1);
     const px = at(t);
-    points.push(onFace(px, y - lowerLid * Math.sin(Math.PI * t) + tilt(px)));
+    points.push(onFace(px, y - lowerLid * Math.sin(Math.PI * t) ** 0.8 + tilt(px)));
+  }
+  return points;
+}
+
+/** The crease above the upper lid, which is most of what makes an eye an eye. */
+function creaseCurve(side: -1 | 1): Vec3[] {
+  const { x, y, halfWidth, upperLid } = FACE.eye;
+  const points: Vec3[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    const t = i / 6;
+    const px = side * (x - halfWidth + 2 * halfWidth * t);
+    // Runs above the lid, dipping toward the corners.
+    const lift = upperLid + 0.035 + 0.018 * Math.sin(Math.PI * t) - 0.02 * t;
+    points.push(onFace(px, y + lift));
   }
   return points;
 }
@@ -323,7 +342,7 @@ function noseBaseCurve(): Vec3[] {
     const t = i / 10;
     const px = (-1 + 2 * t) * FACE.nose.wingX;
     // Rises a little at the columella under the tip, dips into each wing.
-    points.push(onFace(px, FACE.nose.wingY + 0.045 * Math.sin(Math.PI * t) ** 1.4));
+    points.push(onFace(px, FACE.nose.wingY + 0.018 * Math.sin(Math.PI * t) ** 1.4));
   }
   return points;
 }
@@ -377,6 +396,8 @@ export function faceFeatures(): FaceCurve[] {
     { name: "right eye", kind: "eye", closed: true, points: eyeCurve(1) },
     { name: "left brow", kind: "brow", closed: false, points: browCurve(-1) },
     { name: "right brow", kind: "brow", closed: false, points: browCurve(1) },
+    { name: "left crease", kind: "line", closed: false, points: creaseCurve(-1) },
+    { name: "right crease", kind: "line", closed: false, points: creaseCurve(1) },
     { name: "nose", kind: "line", closed: false, points: noseCurve() },
     { name: "nose base", kind: "line", closed: false, points: noseBaseCurve() },
     { name: "upper lip", kind: "line", closed: false, points: lipCurve(true) },

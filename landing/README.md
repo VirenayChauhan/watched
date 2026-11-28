@@ -24,13 +24,14 @@ npm run test:orb # the head geometry checks on their own
 One `<canvas>` fixed behind everything, two 100vh panels in front, and a single
 CSS variable.
 
-- `src/site/OrbCanvas.tsx` builds an icosphere (order 3: 642 vertices, 1920
-  edges), pushes every vertex through `headPoint` so the ball becomes a head
-  (narrower than it is deep, tapered jaw, brow ridge, nose, lips), adds 520
-  sparks just off that surface, sways it, turns it towards profile as you
-  scroll, projects it with a weak perspective, and draws it additive: warm core
-  → depth-bucketed mesh → nodes → two eye keypoints → a glowing contour that is
-  the head's own silhouette, lifted 4.5% outward and splined closed.
+- `src/site/OrbCanvas.tsx` owns the canvas and the frame loop; the drawing
+  itself is `src/site/scene.ts`. `buildHead()` makes an icosphere (order 4:
+  2562 vertices, 7680 edges, 5120 faces), pushes every vertex through
+  `headPoint`, and adds 560 sparks just off that surface. Each frame: flat
+  shading of the front faces (one path per brightness bucket, under a key light
+  from the upper left) → depth-bucketed mesh → batched nodes → the face → the
+  contour, which is the head's own silhouette lifted 4.5% outward and splined
+  closed, with a faint rim even at rest so the head has an edge against the dark.
 - `src/site/sphere.ts` is the geometry with no DOM in it, so it is testable —
   `npm run test:orb` (27 checks) asserts unit vertices, deduped edges, a closed
   surface (every edge shared by exactly two faces), deterministic dust, a
@@ -47,31 +48,51 @@ CSS variable.
 The proportions are measured off a three-quarter bust of a Roman head rather
 than invented. Taking the cheekbone width as 1.44 head-space units:
 
-| landmark | head space | source |
+| landmark | head space | how |
 | --- | --- | --- |
 | widest (temples) | y 0.58 | 338 px of the bust |
 | brow ridge | y 0.245 | 17 px above the eye line |
 | eye line | y 0.15 | 208 px of 355 crown-to-chin |
-| nose tip | y −0.22 | 77 px below the eye line |
+| nose tip | y −0.20 | 77 px below the eye line |
 | mouth | y −0.50 | a third of the way from nose to chin |
-| chin | y −0.68 | 355 px |
+| chin | y −0.62 | upper third of the jaw |
 
-`FACE` holds every landmark once. The sculpt reads it and so does the drawing:
-`faceFeatures()` returns ten curves — two closed eyes, two brows, the ridge of
-the nose, its base, both lips, the chin crease and the hairline. They are placed
-through `headSpaceDirection(px, py)`, the exact inverse of the sculpt (crown
-flatten and jaw compression included), so a landmark asked for at the eye socket
-lands *on* the eye socket; `test:orb` checks that round trip to 1e-9.
+The sculpt is `ANATOMY` in `sphere.ts`: a table of 21 landmarks, each with a
+centre, a spread and a signed depth — negative pushes forward, positive carves
+in. Two superciliary arches and a glabella; the nasion dip at the root of the
+nose; orbital cavities with an eyeball inside each and an upper lid fold; a
+nasal dorsum, tip, alae and the crease behind each; the zygomatic arch and the
+hollow under it; a philtrum, two lips and the mouth line cut between them; the
+mentolabial sulcus and the chin; temple hollows; the occiput. Mirrored entries
+use `max()` of the two sides rather than a sum, so the halves stay identical
+and the two arches read as two arches.
 
-Three things about the silhouette, all of them learnt by rendering it:
+Three things that are not anatomy but decide whether it reads as a head:
 
-- The skull is an oval, widest at the cheekbones, with the jaw pulled in hard
-  (`1 − 0.62 · below^1.6`) toward a narrow chin.
-- The sphere's south pole is not allowed to be the chin. Below the mouth the
-  height is compressed into 0.78 of its span (`CHIN`), so the head *ends* at the
-  chin instead of tapering to a point; without it the jaw reads as a spike.
-- Ears were tried and dropped. The mesh has no ear geometry, so an ear outline
-  sits on bare wireframe and reads as a floating oval — worse than no ears.
+- **The skull is not an ellipsoid.** An oval, widest at the cheekbones
+  (`y 0`), with the jaw pulled in as `1 − 0.62 · below^1.6` and the crown
+  domed. The sphere's south pole is compressed to 0.78 of the span (`CHIN`) so
+  the head *ends* at the chin instead of tapering to a spike.
+- **Hair.** Everything above the hairline is 10% proud of the skull, over a
+  wide transition, and faces up there are shaded two steps darker. Without it
+  the cranium is a blank dome and the head reads as an egg from every angle but
+  straight on.
+- **Light.** `LIGHT` is a key from the upper left and the body is flat-shaded
+  into six buckets — one path and one fill per bucket, backfaces culled by
+  normal. Before this the wireframe was a tangle of equal lines with no volume
+  at all. It fades out past 40% scroll, where the head outgrows the frame and
+  its faceting would be the loudest thing on screen.
+
+`FACE` holds every landmark position the drawn lines need, and `ANATOMY` reads
+its positions from `FACE`, so the brow is drawn on the brow ridge. Landmarks
+are placed through `headSpaceDirection(px, py)` — the exact inverse of the
+sculpt's crown flatten, jaw compression and hair — and `test:orb` checks that
+round trip to 1e-9.
+
+`faceFeatures()` returns twelve curves: two closed eyes, two eyelid creases,
+two brows, the ridge of the nose, its base, both lips, the chin crease and the
+hairline. Ears were tried and dropped twice: the mesh has no ear geometry, so
+an ear outline sits on bare wireframe and reads as a floating oval.
 
 ## Seeing it without a browser
 
@@ -84,9 +105,15 @@ npm i -D @napi-rs/canvas   # once, not a dependency of the app
 npm run render:preview     # writes preview/01-rest.png … 04-lattice.png
 ```
 
-That is how the face was checked: rendered, looked at, adjusted. It is also how
-the upside-down projection and the far-side features showing through the
-wireframe were caught — neither is visible in a test.
+That is how the face was checked: rendered, looked at, adjusted. It caught the
+upside-down projection, the far-side features showing through the wireframe,
+black wedges where flipped normals were shading folds beside the nose, and the
+polygonal edge the first hairline step left on the crown — none of which a test
+would have found.
+
+Cost, measured with this script on the CPU rasteriser at 1200×780: about 9–13
+ms a frame at order 4 (2562 vertices, 5120 faces), which is the budget for
+60fps with headroom on a browser's GPU-backed canvas.
 
 ## Scroll states
 

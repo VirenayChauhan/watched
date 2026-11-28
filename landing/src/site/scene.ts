@@ -13,39 +13,44 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 /** How much ink each kind of facial line gets. */
 const FEATURE_STYLE = {
-  eye: { width: 1.7, alpha: 0.78, glow: 0.16 },
-  brow: { width: 1.5, alpha: 0.62, glow: 0.12 },
-  line: { width: 1.2, alpha: 0.5, glow: 0.1 },
+  eye: { width: 1.5, alpha: 0.7, glow: 0.12 },
+  brow: { width: 1.3, alpha: 0.5, glow: 0.1 },
+  line: { width: 1.05, alpha: 0.42, glow: 0.08 },
 } as const;
 
 /** Structure rather than feature: these stay quieter so the face reads first. */
 const QUIETER: Record<string, number> = {
-  hairline: 0.2,
-  chin: 0.3,
-  "nose base": 0.5,
+  hairline: 0.18,
+  chin: 0.34,
+  "nose base": 0.46,
+  "left crease": 0.34,
+  "right crease": 0.34,
+  "upper lip": 0.62,
+  "lower lip": 0.62,
 };
 
 export type HeadGeometry = {
-  /** The deformed icosphere: 642 points and 1920 edges. */
+  /** The deformed icosphere. */
   mesh: Vec3[];
   /** The mesh, then the dust that hangs just off the surface. */
   points: Vec3[];
   edges: Array<[number, number]>;
+  faces: Array<[number, number, number]>;
 };
 
 /**
  * Build the head once. Everything the renderer needs that never changes — the
  * mesh, its edges, the sparks around it — is here; the frame only projects it.
  */
-export function buildHead(order = 3, dust = 520): HeadGeometry {
-  const { verts, edges } = icosphere(order);
+export function buildHead(order = 4, dust = 560): HeadGeometry {
+  const { verts, edges, faces } = icosphere(order);
   const mesh = verts.map(headPoint);
   const cloud = buildDust(dust).map((raw) => {
     const radius = Math.hypot(raw[0], raw[1], raw[2]);
     const surface = headPoint(normalize(raw));
     return [surface[0] * radius, surface[1] * radius, surface[2] * radius] as Vec3;
   });
-  return { mesh, points: mesh.concat(cloud), edges };
+  return { mesh, points: mesh.concat(cloud), edges, faces };
 }
 
 export type SceneOptions = {
@@ -66,6 +71,9 @@ let scratch: {
   screenX: Float32Array;
   screenY: Float32Array;
   depth: Float32Array;
+  viewX: Float32Array;
+  viewY: Float32Array;
+  viewZ: Float32Array;
 } | null = null;
 
 function buffers(total: number) {
@@ -75,10 +83,31 @@ function buffers(total: number) {
       screenX: new Float32Array(total),
       screenY: new Float32Array(total),
       depth: new Float32Array(total),
+      viewX: new Float32Array(total),
+      viewY: new Float32Array(total),
+      viewZ: new Float32Array(total),
     };
   }
   return scratch;
 }
+
+/**
+ * A key light from the upper left, as any sculpt would be lit. Without it the
+ * wireframe is a tangle of equal lines and the head has no volume at all.
+ */
+const LIGHT: Vec3 = normalize([-0.45, 0.62, -0.65]);
+
+/** Six steps of flat shading, from the shadow side to the lit side. */
+const SHADE_STEPS = 6;
+
+/**
+ * A dark, desaturated body: the light does the shaping, the wireframe carries
+ * the detail. Lit too brightly it stops being a scan and becomes a balloon.
+ */
+const shadeColour = (step: number, alpha: number) => {
+  const t = step / (SHADE_STEPS - 1);
+  return `rgba(${Math.round(13 + 18 * t)}, ${Math.round(17 + 26 * t)}, ${Math.round(30 + 48 * t)}, ${alpha})`;
+};
 
 /**
  * Draw one frame of the hero.
@@ -94,7 +123,7 @@ export function drawScene(
 ): void {
   const { mesh, points, edges } = head;
   const total = points.length;
-  const { screenX, screenY, depth } = buffers(total);
+  const { screenX, screenY, depth, viewX, viewY, viewZ } = buffers(total);
 
   // A sway, not a spin — but the head turns towards profile by the time you are
   // a third of the way down, so the glowing contour traces a face seen from the
@@ -139,6 +168,9 @@ export function drawScene(
     screenX[i] = cx + x1 * scale * perspective;
     screenY[i] = cy - y1 * scale * perspective;
     depth[i] = (1 - z2) / 2;
+    viewX[i] = x1;
+    viewY[i] = y1;
+    viewZ[i] = z2;
   }
 
   const projectedMesh: Array<[number, number]> = [];
@@ -147,6 +179,68 @@ export function drawScene(
   }
 
   ctx.clearRect(0, 0, width, height);
+
+  // Flat shading, bucket by bucket: each bucket becomes one path and one fill
+  // instead of five thousand, and backfacing triangles never make it in.
+  const shadeBuckets: number[][] = Array.from({ length: SHADE_STEPS }, () => []);
+  for (const [a, b, c] of head.faces) {
+    const ax = viewX[a];
+    const ay = viewY[a];
+    const az = viewZ[a];
+    const abx = viewX[b] - ax;
+    const aby = viewY[b] - ay;
+    const abz = viewZ[b] - az;
+    const acx = viewX[c] - ax;
+    const acy = viewY[c] - ay;
+    const acz = viewZ[c] - az;
+
+    let nx = aby * acz - abz * acy;
+    let ny = abz * acx - abx * acz;
+    let nz = abx * acy - aby * acx;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    nx /= length;
+    ny /= length;
+    nz /= length;
+
+    // Winding survives the deformation, so a normal pointing away is a
+    // backface — culled, not flipped. Flipping turned the folds beside the nose
+    // and the mouth into black wedges.
+    if (nz > 0) continue;
+
+    const lambert = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+    // Above the hairline the same light lands on hair, not on skin.
+    const argent = (viewY[a] + viewY[b] + viewY[c]) / 3 > 0.5 ? 2 : 0;
+    const step = Math.max(
+      0,
+      Math.min(SHADE_STEPS - 1, Math.floor(lambert ** 0.85 * SHADE_STEPS) - argent),
+    );
+    shadeBuckets[step].push(
+      screenX[a], screenY[a],
+      screenX[b], screenY[b],
+      screenX[c], screenY[c],
+    );
+  }
+
+  // The body fades as the head outgrows the frame: at that size the flat
+  // shading faceting is the most visible thing on screen, and the lattice is
+  // the point anyway.
+  const shadeAlpha = 0.92 - 0.5 * clamp01((progress - 0.4) / 0.4);
+
+  ctx.globalCompositeOperation = "source-over";
+  for (let step = 0; step < shadeBuckets.length; step += 1) {
+    const list = shadeBuckets[step];
+    if (list.length === 0) continue;
+    ctx.fillStyle = shadeColour(step, shadeAlpha);
+    ctx.beginPath();
+    for (let k = 0; k < list.length; k += 6) {
+      ctx.moveTo(list[k], list[k + 1]);
+      ctx.lineTo(list[k + 2], list[k + 3]);
+      ctx.lineTo(list[k + 4], list[k + 5]);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+
   ctx.globalCompositeOperation = "lighter";
 
   // Warm core, behind the face.
@@ -177,12 +271,27 @@ export function drawScene(
     ctx.stroke();
   }
 
-  // Vertices and sparks.
+  // Vertices and sparks, batched into five paths per layer: three thousand
+  // fillRect calls a frame is most of the frame budget.
+  const dotPaths = [[], [], [], [], [], [], [], [], [], []] as number[][];
   for (let i = 0; i < total; i += 1) {
     const d = depth[i];
     const size = 0.6 + d * 1.7;
-    ctx.fillStyle = `rgba(226, 236, 255, ${0.04 + d * (i < mesh.length ? 0.8 : 0.45)})`;
-    ctx.fillRect(screenX[i] - size / 2, screenY[i] - size / 2, size, size);
+    const layer = i < mesh.length ? 0 : 1;
+    const bucket = Math.min(4, Math.floor(d * 5));
+    dotPaths[layer * 5 + bucket].push(screenX[i] - size / 2, screenY[i] - size / 2, size);
+  }
+  for (let b = 0; b < dotPaths.length; b += 1) {
+    const list = dotPaths[b];
+    if (list.length === 0) continue;
+    const near = (b % 5) / 4;
+    const strongest = b < 5 ? 0.8 : 0.45;
+    ctx.fillStyle = `rgba(226, 236, 255, ${0.04 + near * strongest})`;
+    ctx.beginPath();
+    for (let k = 0; k < list.length; k += 3) {
+      ctx.rect(list[k], list[k + 1], list[k + 2], list[k + 2]);
+    }
+    ctx.fill();
   }
 
   // The face: eyes, brows, nose, lips, chin, hairline — every point of it
@@ -216,7 +325,7 @@ export function drawScene(
 
     // A soft halo, then the line itself: two strokes, no shadow blur.
     ctx.strokeStyle = `rgba(150, 180, 255, ${style.glow * facing})`;
-    ctx.lineWidth = style.width * 3.6;
+    ctx.lineWidth = style.width * 2.8;
     ctx.stroke();
     ctx.strokeStyle = `rgba(232, 241, 255, ${(QUIETER[curve.name] ?? style.alpha) * facing})`;
     ctx.lineWidth = style.width;
@@ -242,17 +351,20 @@ export function drawScene(
   // drawn with a glow. Because it is computed from the projected mesh, it
   // cannot drift away from the head — the outline is the head.
   const shell = clamp01((progress - 0.44) / 0.3) * (1 - clamp01((progress - 0.84) / 0.14));
-  if (shell > 0.01) {
+  // A faint rim even at rest: the head needs an edge to sit against the dark,
+  // and the full glow still arrives with the scroll.
+  const rim = 0.13 + 0.87 * shell;
+  if (rim > 0.01) {
     const outline = silhouette(projectedMesh, 60, 1.045 + 0.012 * Math.sin(time * 1.6));
     if (outline.length > 8) {
       traceClosedPath(ctx, outline);
       ctx.shadowColor = "rgba(120, 152, 255, 0.9)";
       ctx.shadowBlur = 26;
-      ctx.strokeStyle = `rgba(208, 220, 255, ${0.8 * shell})`;
+      ctx.strokeStyle = `rgba(208, 220, 255, ${0.8 * rim})`;
       ctx.lineWidth = 1.8;
       ctx.stroke();
       ctx.shadowBlur = 58;
-      ctx.strokeStyle = `rgba(88, 118, 255, ${0.18 * shell})`;
+      ctx.strokeStyle = `rgba(88, 118, 255, ${0.18 * rim})`;
       ctx.lineWidth = 6;
       ctx.stroke();
       ctx.shadowBlur = 0;

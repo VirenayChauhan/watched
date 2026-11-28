@@ -120,12 +120,19 @@ test("a unit sphere deforms into a head, not a ball", () => {
 });
 
 test("the nose is the front-most point of the face", () => {
-  const nose = headPoint(headSpaceDirection(0, FACE.nose.tipY))[2];
-  const forehead = headPoint([0, 0.5, -0.86])[2];
-  const chin = headPoint([0, -0.6, -0.8])[2];
-  if (!(nose < forehead)) throw new Error(`nose ${nose.toFixed(2)} is not in front of forehead ${forehead.toFixed(2)}`);
-  if (!(nose < chin)) throw new Error(`nose ${nose.toFixed(2)} is not in front of chin ${chin.toFixed(2)}`);
-  if (nose > -1.05) throw new Error(`nose should project past the skull, got ${nose.toFixed(3)}`);
+  const tip = headPoint(headSpaceDirection(0, FACE.nose.tipY))[2];
+  const above = headPoint(headSpaceDirection(0, FACE.nose.bridgeTop))[2];
+  const below = headPoint(headSpaceDirection(0, FACE.nose.wingY - 0.12))[2];
+  if (!(tip < above - 0.03)) throw new Error(`nose ${tip.toFixed(2)} does not stand out from the bridge root`);
+  if (!(tip < below - 0.03)) throw new Error(`nose ${tip.toFixed(2)} does not stand out from the upper lip`);
+
+  // And nothing else drawn on the face is in front of it.
+  for (const curve of FACE_CURVES) {
+    if (curve.name === "nose") continue; // its own tip is the point in question
+    for (const point of curve.points) {
+      if (point[2] < tip - 1e-9) throw new Error(`${curve.name} is in front of the nose`);
+    }
+  }
 });
 
 test("the jaw narrows toward the chin", () => {
@@ -145,9 +152,19 @@ test("the face is exactly mirror-symmetric", () => {
 });
 
 test("features live on the face only, so the skull stays smooth", () => {
-  const back = headPoint([0, 0, 1]);
-  // Nothing behind the head should stick out further than the base ellipsoid.
-  if (back[2] > 0.801) throw new Error(`back of head bulges: ${back[2].toFixed(3)}`);
+  // The cranium may bulge, but it must not have features on it: walk the back
+  // of the head and look for a ridge where a nose or a brow leaked round.
+  const samples = [];
+  for (let y = 0.8; y > -0.4; y -= 0.02) {
+    const [fx, fy, fz] = headSpaceDirection(0, y);
+    samples.push(headPoint([fx, fy, -fz])[2]); // the same height, on the back
+  }
+  // A ridge is a local maximum; a smooth cranium has none.
+  let ridges = 0;
+  for (let i = 1; i < samples.length - 1; i += 1) {
+    if (samples[i] > samples[i - 1] + 0.006 && samples[i] > samples[i + 1] + 0.006) ridges += 1;
+  }
+  if (ridges > 0) throw new Error(`the back of the head has ${ridges} ridges on it`);
 });
 
 test("dust lands on the deformed head, not on a sphere around it", () => {
@@ -288,7 +305,7 @@ test("every landmark is on the front of the head and inside it", () => {
         throw new Error(`${entry.name} has a non-finite point`);
       }
       if (z >= 0) throw new Error(`${entry.name} wraps round to the back of the head`);
-      if (Math.abs(x) > 0.72 || Math.abs(y) > 1.0 || z < -1.15) {
+      if (Math.abs(x) > 0.8 || Math.abs(y) > 1.0 || z < -1.35) {
         throw new Error(`${entry.name} is outside the skull`);
       }
     }

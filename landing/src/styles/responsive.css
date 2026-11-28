@@ -1,0 +1,196 @@
+/* --------------------------------------------------------------- 1280px */
+
+@media (max-width: 1280px) {
+  :root {
+    --circles-scale: 0.85;
+  }
+
+  .hero {
+    gap: 24px;
+    padding: 0 48px;
+  }
+
+  .header {
+    padding: 24px 48px;
+  }
+
+  .header-left {
+    gap: 36px;
+  }
+
+  .nav {
+    gap: 26px;
+  }
+}
+
+/* --------------------------------------------------------------- 1024px */
+
+@media (max-width: 1024px) {
+  :root {
+    --circles-scale: 0.7;
+  }
+
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 24px 48px 32px;
+  }
+
+  .hero-left {
+    flex: 1 1 auto;
+    max-width: 640px;
+    padding-top: 16px;
+  }
+
+  .hero-heading {
+    font-size: 48px;
+    line-height: 50px;
+    letter-spacing: -1.2px;
+    min-height: 200px;
+  }
+
+  .hero-right {
+    align-self: center;
+  }
+
+  .nav {
+    gap: 20px;
+  }
+
+  .nav-link {
+    font-size: 14px;
+  }
+
+  .collab-cursor {
+    margin-left: 180px;
+    margin-top: 28px;
+  }
+}
+
+/* ---------------------------------------------------------------- 768px */
+
+@media (max-width: 768px) {
+  :root {
+    --circles-scale: 0.5;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .header {
+    padding: 18px 24px;
+  }
+
+  .hero {
+    padding: 16px 24px 24px;
+  }
+
+  .hero-heading {
+    font-size: 36px;
+    line-height: 40px;
+    letter-spacing: -0.9px;
+    min-height: 168px;
+    margin-bottom: 28px;
+  }
+
+  .caret {
+    height: 0.8em;
+  }
+
+  .collab-cursor {
+    margin-left: 120px;
+    margin-top: 24px;
+  }
+
+  .collab-name {
+    font-size: 14px;
+    padding: 7px 13px;
+    margin-top: 12px;
+  }
+
+  .ticker-section {
+    padding-bottom: 28px;
+  }
+
+  .ticker-group {
+    gap: 44px;
+    padding-right: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- 480px */
+
+@media (max-width: 480px) {
+  :root {
+    --circles-scale: 0.4;
+  }
+
+  .header {
+    padding: 14px 18px;
+  }
+
+  .logo img {
+    height: 26px;
+  }
+
+  .header-right {
+    gap: 16px;
+  }
+
+  .login-link {
+    font-size: 14px;
+  }
+
+  .header-right .pill {
+    padding: 10px 20px;
+    font-size: 14px;
+  }
+
+  .hero {
+    padding: 8px 18px 18px;
+  }
+
+  .hero-heading {
+    font-size: 28px;
+    line-height: 32px;
+    letter-spacing: -0.6px;
+    min-height: 148px;
+    margin-bottom: 22px;
+  }
+
+  .project-btn .pill--project {
+    padding: 12px 22px;
+    font-size: 15px;
+  }
+
+  .collab-cursor {
+    margin-left: 64px;
+    margin-top: 18px;
+  }
+
+  .collab-name {
+    font-size: 13px;
+    padding: 6px 12px;
+    border-radius: 16px;
+  }
+
+  .orbit-count {
+    font-size: 52px;
+  }
+
+  .orbit-label {
+    font-size: 14px;
+  }
+
+  .ticker-group {
+    gap: 32px;
+    padding-right: 32px;
+  }
+
+  .ticker-logo {
+    width: 104px;
+    height: 32px;
+  }
+}

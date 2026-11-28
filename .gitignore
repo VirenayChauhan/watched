@@ -23,3 +23,7 @@ public/mediapipe/*
 /tmp
 /test-results
 /.playwright
+
+# Marketeam landing page (its own Vite app)
+/landing/dist
+/landing/node_modules

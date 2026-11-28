@@ -27,6 +27,20 @@ database.
 
 **The fix** — one Postgres, one environment variable. Neon's free tier is plenty.
 
+**What the value looks like.** It is a connection string, not a token — yours, from your own
+database:
+
+```
+postgresql://neondb_owner:npg_XXXXXXXXXXXX@ep-cool-name-123456-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require
+└─ scheme ─┘ └── user ──┘└─── password ───┘└──────────── pooler host ─────────────┘└db─┘└── keep this ──┘
+```
+
+It has to be a **Neon** host: the store uses `@neondatabase/serverless`, which speaks Neon's
+HTTP API at `https://<host>/sql` rather than opening a TCP socket. Supabase, RDS, or a local
+`postgres` container will not answer that endpoint — `npm run db:check` says so explicitly
+instead of failing with a fetch error. (Supporting plain Postgres means adding a TCP client to
+the store; ask if you need it.)
+
 1. Create a project at <https://console.neon.tech>. Copy the **pooled** connection string
    (*Connect* → *Pooled connection*); the host contains `-pooler`.
 2. Prove it works before you deploy anything:

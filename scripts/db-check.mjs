@@ -59,7 +59,29 @@ if (!url) {
   process.exit(1);
 }
 
+const host = (() => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+})();
+
 console.log(`\nwatched · database check against ${url.replace(/:\/\/[^@]*@/, "://***@")}\n`);
+
+if (!/(^|\.)neon\.tech$/.test(host)) {
+  log(
+    false,
+    `host "${host || "unparseable"}" is not a Neon endpoint`,
+    "this app uses Neon's HTTP driver (https://<host>/sql), so plain Postgres over TCP will not answer",
+  );
+  console.log(`
+  Use the pooled connection string from console.neon.tech (Connect → Pooled
+  connection). If you must keep another provider, the store needs a TCP client —
+  that is a code change, not a setting.
+`);
+  process.exit(1);
+}
 
 const sql = neon(url);
 const started = Date.now();

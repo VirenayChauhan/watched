@@ -80,6 +80,31 @@ Three things make it read as an object rather than a shape:
   device outgrows the frame and its faceting would be the loudest thing on
   screen.
 
+## Light mode
+
+The page is designed dark, and light is a second palette rather than a second
+stylesheet:
+
+- **CSS.** Every colour is a token on `:root` — background, ink, mute, hairlines,
+  the translucent surfaces, the slab, the labels, the aura, the vignette. One
+  `[data-theme="light"]` block at the top of `site.css` overrides them all: warm
+  off-white paper (`#f2f1ec`) rather than white, ink rather than black, and the
+  blue left exactly where it was so the brand survives the swap.
+- **No flash.** `index.html` sets `data-theme` from `localStorage` and
+  `prefers-color-scheme` in a blocking script in the head, before the first
+  paint, using the same key and read order as `useTheme.ts`.
+- **Canvas.** The hero has its own palette (`DARK` and `PAPER` in `scene.ts`),
+  because additive light is invisible on paper: dark mode lays ink down with
+  `lighter`, light mode uses ordinary compositing with dark blue lines and a
+  body a shade *darker* than the page, so one key light still shapes it. Edges on
+  the far side of the body are culled in light mode only — they do not glow away
+  on paper, they stack up and read as smudges.
+- **The switch.** Clicking the sun/moon cross-fades nothing: the new theme is
+  revealed as a circle growing out of the button, using the View Transitions API
+  and a `clip-path` animation on `::view-transition-new(root)`. Browsers without
+  view transitions, and anyone with reduced motion turned on, get the swap with
+  no sweep at all.
+
 ## Seeing it without a browser
 
 A canvas cannot be reviewed from the DOM, and there is often no display. So the
@@ -88,7 +113,7 @@ position — and a headless Skia canvas can run it:
 
 ```bash
 npm i -D @napi-rs/canvas   # once, not a dependency of the app
-npm run render:preview     # writes preview/01-rest.png … 04-lattice.png
+npm run render:preview     # writes preview/01-rest.png … 03-outline-light.png
 ```
 
 That is how the camera was checked: rendered, looked at, adjusted. It caught the

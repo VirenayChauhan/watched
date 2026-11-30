@@ -54,12 +54,15 @@ const states = [
   ["02-turn", 0.35, 1.4],
   ["03-outline", 0.62, 2.2],
   ["04-lattice", 0.95, 3.0],
+  ["01-rest-light", 0.0, 0.0, "light"],
+  ["02-turn-light", 0.35, 1.4, "light"],
+  ["03-outline-light", 0.62, 2.2, "light"],
 ];
 
 const outputDir = resolve(root, "preview");
 await mkdir(outputDir, { recursive: true });
 
-for (const [name, progress, time] of states) {
+for (const [name, progress, time, theme = "dark"] of states) {
   const layer = createCanvas(WIDTH, HEIGHT);
   drawScene(layer.getContext("2d"), camera, {
     width: WIDTH,
@@ -68,16 +71,17 @@ for (const [name, progress, time] of states) {
     time,
     tiltX: 0,
     tiltY: 0,
+    theme,
   });
 
   // The canvas is transparent; put it on the page's own background.
   const out = createCanvas(WIDTH, HEIGHT);
   const ctx = out.getContext("2d");
-  ctx.fillStyle = "#050507";
+  ctx.fillStyle = theme === "light" ? "#f2f1ec" : "#050507";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   const haze = ctx.createRadialGradient(WIDTH / 2, HEIGHT * 0.55, 0, WIDTH / 2, HEIGHT * 0.55, WIDTH * 0.6);
-  haze.addColorStop(0, "rgba(40, 62, 140, 0.18)");
-  haze.addColorStop(1, "rgba(5, 5, 7, 0)");
+  haze.addColorStop(0, theme === "light" ? "rgba(96, 122, 220, 0.10)" : "rgba(40, 62, 140, 0.18)");
+  haze.addColorStop(1, theme === "light" ? "rgba(242, 241, 236, 0)" : "rgba(5, 5, 7, 0)");
   ctx.fillStyle = haze;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.drawImage(layer, 0, 0);

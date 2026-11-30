@@ -6,14 +6,88 @@
 
 :root {
   --p: 0;
-  --ink: #f4f5f8;
-  --muted: #a3a9b6;
-  --line: rgba(255, 255, 255, 0.09);
-  --blue: #2d45ff;
-  --hot: #ff5d6c;
   --font-display: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* The dark stage, which is the page as it was designed. Every colour below
+     has a light counterpart in [data-theme="light"] further down: the theme is
+     a swap of this block, not a second stylesheet. */
+  --bg: #050507;
+  --ink: #f4f5f8;
+  --muted: #a3a9b6;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.22);
+  --blue: #2d45ff;
+  --hot: #ff5d6c;
+
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-hover: rgba(255, 255, 255, 0.13);
+  --nav: rgba(255, 255, 255, 0.58);
+  --chip: rgba(255, 255, 255, 0.07);
+  --chip-hover: rgba(255, 255, 255, 0.12);
+
+  --label: rgba(206, 214, 232, 0.48);
+  --label-hot: rgba(255, 96, 108, 0.78);
+  --headline: #f6f7fb;
+  --title: #f2f3f7;
+  --body: #ccd2dd;
+  --footnote: rgba(255, 255, 255, 0.38);
+  --cue: rgba(255, 255, 255, 0.32);
+
+  --slab-bg: #f4f4f6;
+  --slab-fg: #06070c;
+  --quiet-bg: rgba(255, 255, 255, 0.08);
+  --quiet-bg-hover: rgba(255, 255, 255, 0.15);
+  --quiet-fg: #d7dbe6;
+  --quiet-fg-hover: #ffffff;
+  --hot-bg: rgba(255, 93, 108, 0.12);
+
+  --aura-a: rgba(40, 62, 190, 0.5);
+  --aura-b: rgba(16, 22, 74, 0.22);
+  --vignette: rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
+}
+
+/* The same page on paper: warm off-white rather than white, ink rather than
+   black, and the blue kept exactly where it was so the brand survives the
+   swap. The canvas follows through a palette of its own — see scene.ts. */
+[data-theme="light"] {
+  --bg: #f2f1ec;
+  --ink: #101219;
+  --muted: #575c6b;
+  --line: rgba(16, 18, 30, 0.12);
+  --line-strong: rgba(16, 18, 30, 0.28);
+  --hot: #d63f52;
+
+  --surface: rgba(16, 18, 30, 0.05);
+  --surface-hover: rgba(16, 18, 30, 0.09);
+  --nav: rgba(20, 23, 36, 0.6);
+  --chip: rgba(255, 255, 255, 0.62);
+  --chip-hover: rgba(255, 255, 255, 0.85);
+
+  --label: rgba(28, 34, 58, 0.42);
+  --label-hot: rgba(198, 48, 66, 0.8);
+  --headline: #0c0e16;
+  --title: #0e1017;
+  --body: #3a3f4e;
+  --footnote: rgba(20, 24, 40, 0.48);
+  --cue: rgba(20, 24, 40, 0.38);
+
+  --slab-bg: #131521;
+  --slab-fg: #f5f4f0;
+  --quiet-bg: rgba(16, 18, 30, 0.05);
+  --quiet-bg-hover: rgba(16, 18, 30, 0.1);
+  --quiet-fg: #2b3042;
+  --quiet-fg-hover: #101219;
+  --hot-bg: rgba(214, 63, 82, 0.1);
+
+  --aura-a: rgba(84, 116, 255, 0.16);
+  --aura-b: rgba(120, 150, 255, 0.1);
+  --vignette: rgba(24, 26, 44, 0.07);
+
+  color-scheme: light;
 }
 
 *,
@@ -24,12 +98,12 @@
 
 html {
   scroll-behavior: smooth;
-  background: #050507;
+  background: var(--bg);
 }
 
 body {
   margin: 0;
-  background: #050507;
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
   overflow-x: hidden;
@@ -45,7 +119,7 @@ a {
 .site {
   position: relative;
   min-height: 100vh;
-  background: #050507;
+  background: var(--bg);
   isolation: isolate;
 }
 
@@ -69,9 +143,9 @@ a {
   pointer-events: none;
   background: radial-gradient(
     62% 100% at 50% 100%,
-    rgba(40, 62, 190, 0.5) 0%,
-    rgba(16, 22, 74, 0.22) 45%,
-    rgba(5, 5, 7, 0) 76%
+    var(--aura-a) 0%,
+    var(--aura-b) 45%,
+    transparent 76%
   );
 }
 
@@ -82,8 +156,8 @@ a {
   pointer-events: none;
   background: radial-gradient(
     120% 95% at 50% 44%,
-    rgba(0, 0, 0, 0) 42%,
-    rgba(0, 0, 0, 0.5) 100%
+    transparent 42%,
+    var(--vignette) 100%
   );
 }
 
@@ -114,7 +188,7 @@ a {
   padding: 0;
   border-radius: 50%;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--surface);
   border: 1px solid var(--line);
   backdrop-filter: blur(8px);
   cursor: pointer;
@@ -122,8 +196,8 @@ a {
 }
 
 .back:hover {
-  background: rgba(255, 255, 255, 0.13);
-  border-color: rgba(255, 255, 255, 0.22);
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
 }
 
 .wordmark {
@@ -147,12 +221,18 @@ a {
   font-size: 9.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.58);
+  color: var(--nav);
   transition: color 0.2s ease;
 }
 
 .nav a:hover {
   color: var(--ink);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .actions {
@@ -164,6 +244,48 @@ a {
   min-height: 34px;
 }
 
+/* ------------------------------------------------------------ theme switch */
+
+.theme {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theme:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+  transform: rotate(-14deg);
+}
+
+.theme:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.theme svg {
+  display: block;
+}
+
+/* The old page is not cross-faded with the new one: the new one is clipped to a
+   circle that grows out of the button, so the swap reads as one surface being
+   wiped away. Both default animations are turned off so this can be animated by
+   hand; browsers without view transitions simply swap. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 /* White slab at rest, gone once the page starts moving. */
 .cta-light {
   font-family: var(--font-mono);
@@ -171,8 +293,8 @@ a {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   padding: 10px 12px;
-  color: #06070c;
-  background: #f4f4f6;
+  color: var(--slab-fg);
+  background: var(--slab-bg);
   transition: opacity 0.3s ease, transform 0.3s ease;
   opacity: clamp(0, calc(1 - var(--p) * 5), 1);
 }
@@ -186,7 +308,7 @@ a {
   padding: 7px 11px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--chip);
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -210,7 +332,7 @@ a {
 
 .like[aria-pressed="true"] {
   color: var(--hot);
-  background: rgba(255, 93, 108, 0.12);
+  background: var(--hot-bg);
 }
 
 /* ------------------------------------------------------------ instrument */
@@ -229,12 +351,12 @@ a {
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.06em;
-  color: rgba(206, 214, 232, 0.48);
+  color: var(--label);
   white-space: nowrap;
 }
 
 .label--hot {
-  color: rgba(255, 96, 108, 0.78);
+  color: var(--label-hot);
 }
 
 /* --------------------------------------------------------------- headline */
@@ -256,7 +378,7 @@ a {
   font-size: clamp(38px, 6.6vw, 104px);
   line-height: 0.98;
   letter-spacing: -0.035em;
-  color: #f6f7fb;
+  color: var(--headline);
   /* Becomes the ghost of the first section once the manifesto arrives. */
   opacity: calc(1 - var(--p) * 0.94);
   pointer-events: none;
@@ -309,7 +431,7 @@ main {
   font-size: 8.5px;
   letter-spacing: 0.32em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.32);
+  color: var(--cue);
 }
 
 .panel--manifesto,
@@ -323,16 +445,16 @@ main {
 
 /* Quiet variant: the second call to action should not compete with the first. */
 .cta-blue--quiet {
-  color: #d7dbe6;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--quiet-fg);
+  background: var(--quiet-bg);
   border: 1px solid var(--line);
   box-shadow: none;
   backdrop-filter: blur(8px);
 }
 
 .cta-blue--quiet:hover {
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  background: var(--quiet-bg-hover);
+  color: var(--quiet-fg-hover);
 }
 
 .footnote {
@@ -342,7 +464,7 @@ main {
   font-size: 10.5px;
   line-height: 1.7;
   letter-spacing: 0.01em;
-  color: rgba(255, 255, 255, 0.38);
+  color: var(--footnote);
   text-wrap: pretty;
 }
 
@@ -353,7 +475,7 @@ main {
   font-size: clamp(26px, 3.4vw, 44px);
   line-height: 1.15;
   letter-spacing: -0.025em;
-  color: #f2f3f7;
+  color: var(--title);
 }
 
 .manifesto-body {
@@ -364,7 +486,7 @@ main {
   font-size: clamp(17px, 2.05vw, 27px);
   line-height: 1.38;
   letter-spacing: -0.01em;
-  color: #ccd2dd;
+  color: var(--body);
   text-wrap: balance;
 }
 
@@ -407,6 +529,11 @@ main {
 }
 
 @media (max-width: 560px) {
+  .theme {
+    width: 34px;
+    height: 34px;
+  }
+
   .wordmark {
     display: none;
   }

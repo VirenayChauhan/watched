@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { buildCamera, drawScene } from "./scene";
+import type { Theme } from "./useTheme";
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
@@ -15,8 +16,19 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
  * turns to three quarters as you scroll, so the barrel and the glass read as
  * solid — then the wireframe takes over.
  */
-export function OrbCanvas({ className = "" }: { className?: string }) {
+export function OrbCanvas({
+  className = "",
+  theme = "dark",
+}: {
+  className?: string;
+  theme?: Theme;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // The frame loop is started once and reads the palette from here, so a theme
+  // change recolours the next frame instead of tearing the loop down.
+  const themeRef = useRef<Theme>(theme);
+  themeRef.current = theme;
+  const redraw = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -67,11 +79,13 @@ export function OrbCanvas({ className = "" }: { className?: string }) {
         time: now / 1000,
         tiltX,
         tiltY,
+        theme: themeRef.current,
       });
 
       if (!reduced) frame = window.requestAnimationFrame(draw);
     };
 
+    redraw.current = () => draw(performance.now());
     frame = window.requestAnimationFrame(draw);
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     window.addEventListener("resize", resize);
@@ -82,6 +96,12 @@ export function OrbCanvas({ className = "" }: { className?: string }) {
       window.removeEventListener("resize", resize);
     };
   }, []);
+
+  // Only matters when motion is reduced: no loop is running, so the one frame
+  // that is on the canvas has to be repainted in the new palette.
+  useEffect(() => {
+    redraw.current?.();
+  }, [theme]);
 
   return <canvas ref={canvasRef} className={`orb ${className}`.trim()} aria-hidden="true" />;
 }

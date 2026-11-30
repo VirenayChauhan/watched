@@ -13,6 +13,7 @@ import {
 } from "./content";
 import { OrbCanvas } from "./OrbCanvas";
 import { useScrollProgress } from "./useScrollProgress";
+import { useTheme } from "./useTheme";
 
 function ArrowLeft() {
   return (
@@ -22,6 +23,39 @@ function ArrowLeft() {
         stroke="currentColor"
         strokeWidth="1.3"
         strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function Sun() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="3.1" stroke="currentColor" strokeWidth="1.3" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
+        <line
+          key={angle}
+          x1={8 + Math.cos((angle * Math.PI) / 180) * 5.4}
+          y1={8 + Math.sin((angle * Math.PI) / 180) * 5.4}
+          x2={8 + Math.cos((angle * Math.PI) / 180) * 7.1}
+          y2={8 + Math.sin((angle * Math.PI) / 180) * 7.1}
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
+      ))}
+    </svg>
+  );
+}
+
+function Moon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path
+        d="M13 10.2A5.6 5.6 0 0 1 5.8 3a5.6 5.6 0 1 0 7.2 7.2Z"
+        stroke="currentColor"
+        strokeWidth="1.3"
         strokeLinejoin="round"
       />
     </svg>
@@ -44,6 +78,7 @@ function Heart({ filled }: { filled: boolean }) {
 
 export default function App() {
   const scrolled = useScrollProgress();
+  const { theme, toggle } = useTheme();
   const [likes, setLikes] = useState(77);
   const [liked, setLiked] = useState(false);
 
@@ -56,7 +91,7 @@ export default function App() {
 
   return (
     <div className="site" data-scrolled={scrolled}>
-      <OrbCanvas className="orb--stage" />
+      <OrbCanvas className="orb--stage" theme={theme} />
       <div className="aura" aria-hidden="true" />
       <div className="vignette" aria-hidden="true" />
 
@@ -80,24 +115,37 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="actions">
-          <a
-            className="cta-light"
-            href={CTA_LIGHT_HREF}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            {CTA_LIGHT}
-          </a>
+        <div className="tools">
+          <div className="actions">
+            <a
+              className="cta-light"
+              href={CTA_LIGHT_HREF}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              {CTA_LIGHT}
+            </a>
+            <button
+              className="like"
+              type="button"
+              onClick={toggleLike}
+              aria-pressed={liked}
+              aria-label={`${likes} people saved this`}
+            >
+              <span className="like-count">{likes}</span>
+              <Heart filled={liked} />
+            </button>
+          </div>
+
           <button
-            className="like"
+            className="theme"
             type="button"
-            onClick={toggleLike}
-            aria-pressed={liked}
-            aria-label={`${likes} people saved this`}
+            onClick={(event) => toggle({ x: event.clientX, y: event.clientY })}
+            aria-label={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}
+            aria-pressed={theme === "light"}
+            title={theme === "dark" ? "Light" : "Dark"}
           >
-            <span className="like-count">{likes}</span>
-            <Heart filled={liked} />
+            {theme === "dark" ? <Sun /> : <Moon />}
           </button>
         </div>
       </header>

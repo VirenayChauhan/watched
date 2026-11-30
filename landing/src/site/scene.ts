@@ -27,9 +27,13 @@ export function buildCamera(segments = 64, dust = 420): CameraGeometry {
   return { mesh: verts, points: verts.concat(buildDust(dust)), edges, faces };
 }
 
+export type SceneTheme = "dark" | "light";
+
 export type SceneOptions = {
   width: number;
   height: number;
+  /** Which palette to draw with. Defaults to dark, how the page was designed. */
+  theme?: SceneTheme;
   /** Scroll through the page, 0 → 1. */
   progress: number;
   /** Seconds, for the sway and the breathing contour. */
@@ -74,14 +78,90 @@ const LIGHT: Vec3 = normalize([-0.45, 0.6, -0.66]);
 /** Six steps of flat shading, from the shadow side to the lit side. */
 const SHADE_STEPS = 6;
 
+type Palette = {
+  /** How ink is laid over the body: additive on the dark stage, ordinary on paper. */
+  ink: GlobalCompositeOperation;
+  shade: (step: number, alpha: number) => string;
+  edge: (near: number) => string;
+  dot: (near: number, strongest: number) => string;
+  core: (progress: number) => [string, string];
+  apertureGlow: (fade: number) => string;
+  aperture: (fade: number) => string;
+  glass: (fade: number) => string;
+  specular: (fade: number) => [string, string];
+  lamp: (blink: number, fade: number) => [string, string];
+  rimShadow: string;
+  rimNear: (rim: number) => string;
+  rimFar: (rim: number) => string;
+  /**
+   * On paper, the edges on the far side of the body do not glow away — they sit
+   * on top of each other and read as smudges, so they are culled.
+   */
+  cullFar: boolean;
+};
+
 /**
  * A dark, desaturated body: the light does the shaping, the wireframe carries
  * the detail. Lit too brightly it stops being a scan and becomes a balloon.
  */
-const shadeColour = (step: number, alpha: number) => {
-  const t = step / (SHADE_STEPS - 1);
-  return `rgba(${Math.round(13 + 18 * t)}, ${Math.round(17 + 26 * t)}, ${Math.round(30 + 48 * t)}, ${alpha})`;
+const DARK: Palette = {
+  ink: "lighter",
+  shade: (step, alpha) => {
+    const t = step / (SHADE_STEPS - 1);
+    return `rgba(${Math.round(13 + 18 * t)}, ${Math.round(17 + 26 * t)}, ${Math.round(30 + 48 * t)}, ${alpha})`;
+  },
+  edge: (near) => `rgba(176, 198, 255, ${0.035 + near * 0.17})`,
+  dot: (near, strongest) => `rgba(226, 236, 255, ${0.04 + near * strongest})`,
+  core: (progress) => [
+    `rgba(255, 96, 72, ${0.34 * (1 - progress * 0.6)})`,
+    `rgba(190, 62, 140, ${0.14 * (1 - progress * 0.6)})`,
+  ],
+  apertureGlow: (fade) => `rgba(120, 150, 255, ${0.22 * fade})`,
+  aperture: (fade) => `rgba(226, 238, 255, ${0.75 * fade})`,
+  glass: (fade) => `rgba(150, 178, 255, ${0.28 * fade})`,
+  specular: (fade) => [`rgba(236, 243, 255, ${0.5 * fade})`, `rgba(255, 255, 255, ${0.75 * fade})`],
+  lamp: (blink, fade) => [
+    `rgba(255, 122, 92, ${0.16 * blink * fade})`,
+    `rgba(255, 176, 140, ${0.9 * blink * fade})`,
+  ],
+  rimShadow: "rgba(120, 152, 255, 0.9)",
+  rimNear: (rim) => `rgba(208, 220, 255, ${0.8 * rim})`,
+  rimFar: (rim) => `rgba(88, 118, 255, ${0.18 * rim})`,
+  cullFar: false,
 };
+
+/**
+ * The same object on paper. The body is a shade *darker* than the page, so the
+ * light still shapes it, and the ink is dark blue rather than a glow — additive
+ * light on a light background is invisible.
+ */
+const PAPER: Palette = {
+  ink: "source-over",
+  shade: (step, alpha) => {
+    const t = step / (SHADE_STEPS - 1);
+    return `rgba(${Math.round(210 + 42 * t)}, ${Math.round(212 + 40 * t)}, ${Math.round(220 + 28 * t)}, ${alpha})`;
+  },
+  edge: (near) => `rgba(26, 34, 74, ${0.05 + near * 0.26})`,
+  dot: (near, strongest) => `rgba(18, 24, 60, ${0.04 + near * strongest * 0.8})`,
+  core: (progress) => [
+    `rgba(86, 116, 255, ${0.1 * (1 - progress * 0.6)})`,
+    `rgba(150, 130, 255, ${0.04 * (1 - progress * 0.6)})`,
+  ],
+  apertureGlow: (fade) => `rgba(96, 128, 255, ${0.2 * fade})`,
+  aperture: (fade) => `rgba(30, 40, 110, ${0.72 * fade})`,
+  glass: (fade) => `rgba(44, 58, 130, ${0.34 * fade})`,
+  specular: (fade) => [`rgba(255, 255, 255, ${0.55 * fade})`, `rgba(255, 255, 255, ${0.95 * fade})`],
+  lamp: (blink, fade) => [
+    `rgba(255, 120, 80, ${0.14 * blink * fade})`,
+    `rgba(226, 98, 58, ${0.92 * blink * fade})`,
+  ],
+  rimShadow: "rgba(90, 120, 255, 0.5)",
+  rimNear: (rim) => `rgba(26, 40, 104, ${0.6 * rim})`,
+  rimFar: (rim) => `rgba(60, 88, 200, ${0.14 * rim})`,
+  cullFar: true,
+};
+
+const palette = (theme: SceneTheme | undefined): Palette => (theme === "light" ? PAPER : DARK);
 
 /** Points around a circle in the lens plane, for the drawn lens detail. */
 function lensRing(radius: number, z: number, count = 72): Vec3[] {
@@ -103,8 +183,9 @@ function lensRing(radius: number, z: number, count = 72): Vec3[] {
 export function drawScene(
   ctx: CanvasRenderingContext2D,
   camera: CameraGeometry,
-  { width, height, progress, time, tiltX, tiltY }: SceneOptions,
+  { width, height, progress, time, tiltX, tiltY, theme }: SceneOptions,
 ): void {
+  const P = palette(theme);
   const { mesh, points, edges } = camera;
   const total = points.length;
   const { screenX, screenY, depth, viewX, viewY, viewZ } = buffers(total);
@@ -213,7 +294,7 @@ export function drawScene(
   for (let step = 0; step < shadeBuckets.length; step += 1) {
     const list = shadeBuckets[step];
     if (list.length === 0) continue;
-    ctx.fillStyle = shadeColour(step, shadeAlpha);
+    ctx.fillStyle = P.shade(step, shadeAlpha);
     ctx.beginPath();
     for (let k = 0; k < list.length; k += 6) {
       ctx.moveTo(list[k], list[k + 1]);
@@ -224,15 +305,16 @@ export function drawScene(
     ctx.fill();
   }
 
-  ctx.globalCompositeOperation = "lighter";
+  ctx.globalCompositeOperation = P.ink;
 
   // The lens, lit from inside: a warm core behind the glass, as if the thing
   // were looking back at you.
   const [lensX, lensY] = project(0, 0, LENS.aperture.z);
   const lensRadius = LENS.aperture.radius * scale * 0.92;
   const glow = ctx.createRadialGradient(lensX, lensY, 0, lensX, lensY, Math.max(1, lensRadius * 3.4));
-  glow.addColorStop(0, `rgba(255, 96, 72, ${0.34 * (1 - progress * 0.6)})`);
-  glow.addColorStop(0.35, `rgba(190, 62, 140, ${0.14 * (1 - progress * 0.6)})`);
+  const [coreNear, coreFar] = P.core(progress);
+  glow.addColorStop(0, coreNear);
+  glow.addColorStop(0.35, coreFar);
   glow.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, width, height);
@@ -240,6 +322,7 @@ export function drawScene(
   // Mesh, bucketed by depth so it is five strokes instead of four thousand.
   const buckets: number[][] = [[], [], [], [], []];
   for (const [a, b] of edges) {
+    if (P.cullFar && viewZ[a] > 0 && viewZ[b] > 0) continue;
     const d = (depth[a] + depth[b]) / 2;
     buckets[Math.min(4, Math.floor(d * 5))].push(a, b);
   }
@@ -247,7 +330,7 @@ export function drawScene(
     const list = buckets[bucket];
     if (list.length === 0) continue;
     const near = bucket / 4;
-    ctx.strokeStyle = `rgba(176, 198, 255, ${0.035 + near * 0.17})`;
+    ctx.strokeStyle = P.edge(near);
     ctx.lineWidth = 0.55 + near * 0.5;
     ctx.beginPath();
     for (let k = 0; k < list.length; k += 2) {
@@ -261,6 +344,7 @@ export function drawScene(
   // a frame is most of the frame budget.
   const dotPaths = [[], [], [], [], [], [], [], [], [], []] as number[][];
   for (let i = 0; i < total; i += 1) {
+    if (P.cullFar && i < mesh.length && viewZ[i] > 0) continue;
     const d = depth[i];
     const size = 0.6 + d * 1.7;
     const layer = i < mesh.length ? 0 : 1;
@@ -272,7 +356,7 @@ export function drawScene(
     if (list.length === 0) continue;
     const near = (b % 5) / 4;
     const strongest = b < 5 ? 0.8 : 0.45;
-    ctx.fillStyle = `rgba(226, 236, 255, ${0.04 + near * strongest})`;
+    ctx.fillStyle = P.dot(near, strongest);
     ctx.beginPath();
     for (let k = 0; k < list.length; k += 3) {
       ctx.rect(list[k], list[k + 1], list[k + 2], list[k + 2]);
@@ -300,9 +384,9 @@ export function drawScene(
       ctx.stroke();
     };
 
-    strokeRing(LENS.aperture.radius, LENS.aperture.z, 3.4, `rgba(120, 150, 255, ${0.22 * lensFade})`);
-    strokeRing(LENS.aperture.radius, LENS.aperture.z, 1.5, `rgba(226, 238, 255, ${0.75 * lensFade})`);
-    strokeRing(LENS.glass.radius, LENS.glass.z, 1, `rgba(150, 178, 255, ${0.28 * lensFade})`);
+    strokeRing(LENS.aperture.radius, LENS.aperture.z, 3.4, P.apertureGlow(lensFade));
+    strokeRing(LENS.aperture.radius, LENS.aperture.z, 1.5, P.aperture(lensFade));
+    strokeRing(LENS.glass.radius, LENS.glass.z, 1, P.glass(lensFade));
 
     // A specular wedge up and to the left, the way a glass dome catches a key
     // light: a short arc, thick, fading at both ends.
@@ -323,10 +407,11 @@ export function drawScene(
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
-    ctx.strokeStyle = `rgba(236, 243, 255, ${0.5 * lensFade})`;
+    const [specularWide, specular] = P.specular(lensFade);
+    ctx.strokeStyle = specularWide;
     ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.strokeStyle = `rgba(255, 255, 255, ${0.75 * lensFade})`;
+    ctx.strokeStyle = specular;
     ctx.lineWidth = 1.6;
     ctx.stroke();
 
@@ -334,11 +419,12 @@ export function drawScene(
     const [ledX, ledY, ledZ] = project(LENS.led[0], LENS.led[1], LENS.led[2]);
     if (ledZ < 0) {
       const blink = 0.55 + 0.45 * Math.sin(time * 2.2);
-      ctx.fillStyle = `rgba(255, 122, 92, ${0.16 * blink * lensFade})`;
+      const [lampHalo, lampCore] = P.lamp(blink, lensFade);
+      ctx.fillStyle = lampHalo;
       ctx.beginPath();
       ctx.arc(ledX, ledY, 9, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = `rgba(255, 176, 140, ${0.9 * blink * lensFade})`;
+      ctx.fillStyle = lampCore;
       ctx.beginPath();
       ctx.arc(ledX, ledY, 2.2, 0, Math.PI * 2);
       ctx.fill();
@@ -366,13 +452,13 @@ export function drawScene(
       for (let i = 1; i < outline.length; i += 1) ctx.lineTo(outline[i][0], outline[i][1]);
       ctx.closePath();
 
-      ctx.shadowColor = "rgba(120, 152, 255, 0.9)";
+      ctx.shadowColor = P.rimShadow;
       ctx.shadowBlur = 26;
-      ctx.strokeStyle = `rgba(208, 220, 255, ${0.8 * rim})`;
+      ctx.strokeStyle = P.rimNear(rim);
       ctx.lineWidth = 1.8;
       ctx.stroke();
       ctx.shadowBlur = 58;
-      ctx.strokeStyle = `rgba(88, 118, 255, ${0.18 * rim})`;
+      ctx.strokeStyle = P.rimFar(rim);
       ctx.lineWidth = 6;
       ctx.stroke();
       ctx.shadowBlur = 0;

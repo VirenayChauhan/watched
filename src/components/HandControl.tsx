@@ -75,7 +75,15 @@ export function HandControl({
         <span>{hand.enabled ? "hands on" : "hands"}</span>
       </button>
 
-      <div className={`hand-hud${hand.status === "off" ? " hand-hud--off" : ""}`} aria-live="polite">
+      <div
+        className={`hand-hud${hand.status === "off" ? " hand-hud--off" : ""}`}
+        // Hidden but still mounted, so the camera has somewhere to paint the
+        // moment it starts. The card has buttons, though, and an invisible
+        // button is a keyboard trap — so nothing focusable lives in here while
+        // it is off, and the whole thing is out of the accessibility tree.
+        aria-hidden={hand.status === "off"}
+        aria-live="polite"
+      >
         <div className="hand-view" ref={hand.stageRef} />
         <div className="hand-hud-text">
           <span className="hand-hud-line">
@@ -89,7 +97,7 @@ export function HandControl({
           {hand.enabled ? <span className="hand-readout">{readout}</span> : null}
         </div>
 
-        {coach && !hand.swiped && (
+        {hand.status !== "off" && coach && !hand.swiped && (
           <div className="hand-coach">
             <div className="coach-track" aria-hidden="true">
               <span className="coach-arrow coach-arrow--left">←</span>

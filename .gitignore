@@ -24,6 +24,11 @@ public/mediapipe/*
 /test-results
 /.playwright
 
-# Marketeam landing page (its own Vite app)
+# The landing page is its own Vite app; it is built into public/ at deploy time
+# (scripts/build-landing.mjs) and served at / by next.config.ts.
 /landing/dist
 /landing/node_modules
+/public/index.html
+/public/marketeam.html
+/public/assets
+/public/hands

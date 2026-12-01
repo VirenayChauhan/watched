@@ -17,40 +17,43 @@ npm run test:gesture  # the hand-control checks, against synthetic hands
 npm run vendor:hands  # re-copy MediaPipe's hands files into public/
 ```
 
-## Deployed
+## Deployed — one site, one link
 
 | What | Where |
 | --- | --- |
-| This landing page | https://watched-landing.vercel.app (project `watched-landing`, root dir `landing`, framework Vite, output `dist`) |
-| The Watched product | https://watched-zeta.vercel.app (project `watched`, Next.js, root dir `.`) — a separate project, untouched by landing deploys |
+| Front door | https://watched-zeta.vercel.app `/` — this page |
+| Guard console | https://watched-zeta.vercel.app`/guard` |
+| Room monitor / reports | `/room`, `/room/[code]`, `/report/[code]` on the same host |
+| Product deep-dive | `/product` — the long-form page that used to live at `/` |
+| Marketeam page | `/marketeam.html` |
 
-They are two Vercel projects on the same repo on purpose. The product project
-carries the Neon Postgres env vars and builds the Next.js app from the repo
-root; pointing it at `landing/` would either build the wrong thing or break the
-live product, so the landing page got its own project instead.
+The landing page used to be its own Vercel project with its own hostname, which
+meant two links and a cross-origin hop for every call to action. It is now the
+front door of the product deployment instead:
 
-**`watched-landing`'s production branch is `main`, which has no `landing/`
-directory.** A production deploy therefore has to name the branch explicitly:
+- `scripts/build-landing.mjs` installs this folder's dependencies, runs
+  `npm run build` here (typecheck + Vite + both test suites), and copies
+  `landing/dist` into the Next app's `public/`: `index.html`, `marketeam.html`,
+  `assets/`, `hands/`. All four are git-ignored — they are built at deploy time.
+- `next.config.ts` rewrites `/` to `/index.html`, so the static page is served at
+  the root while `/guard`, `/room`, `/report/*` and `/api/*` stay Next routes on
+  the same origin.
+- `content.ts` therefore keeps `APP_URL = ""`: every call to action is a relative
+  path, so nothing breaks when this moves to a custom domain.
+- The root `npm run build` runs the landing first, which means a hero that fails
+  its geometry or gesture tests fails the product build too.
 
-```bash
-vercel --prod --cwd landing --git-ref arena/f4d301f7-watched   # or the API, same idea
-```
-
-Pushes to a non-production branch produce a *preview* on `watched-landing`
-(`watched-landing-git-<branch>-*.vercel.app`) and leave the production alias
-where it is. That is the safe path: look at the preview, then promote it.
-
-**Pulling out** is a single click with no blast radius, because nothing about
-the product project is shared: delete or pause `watched-landing` and the
-production URL for the landing page simply stops resolving. `watched-zeta` —
-its deployment, its alias and its database — is a different project and never
-enters the picture.
+Retiring the second project is one click — `watched-landing` was deleted once
+this shipped. To bring a standalone copy back (a design review, a different
+hostname): new Vercel project, root directory `landing`, framework Vite, build
+`npm run build`, output `dist`, and deploy a branch that actually contains
+`landing/` — the production branch is `main`, which does not.
 
 The build needs `postinstall` (`scripts/vendor-hands.mjs`) to fetch MediaPipe's
 hand files into `public/hands/`, which is git-ignored; if that step is skipped
-the page still renders but the hand-control button reports `unavailable`. Node
-22 was pinned in `package.json` for the same reason — `test:orb` and
-`test:gesture` run through `node --experimental-strip-types`.
+the page still renders but the hand-control button reports a failure. Node 22 was
+pinned in `package.json` for the same reason — `test:orb` and `test:gesture` run
+through `node --experimental-strip-types`.
 
 ---
 
@@ -227,8 +230,9 @@ well under 10 ms at 1350 vertices and 2700 faces.
    display, plus the footnote a judge will ask about: phone cameras, mirrors and
    screenshots still see the screen.
 
-Every call to action points at the deployed app
-(`https://watched-zeta.vercel.app/guard`), not at a `#` anchor.
+Every call to action points at the deployed app (`/guard`, `/room`), not at a
+`#` anchor — and because the page is served from the same origin as the console,
+those are relative paths.
 
 `prefers-reduced-motion` renders a single static frame and turns off smooth
 scrolling.

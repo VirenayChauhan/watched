@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
   // Dev previews are served from a proxied origin, so keep HMR/dev requests working
   // from any sandbox/preview host instead of only localhost.
   allowedDevOrigins: ["*.e2b.app", "*.arena.ai", "*.vercel.app", "localhost:3000"],
+  async rewrites() {
+    return {
+      // The landing page is a static build in public/ (scripts/build-landing.mjs).
+      // It is the front door of this deployment: /guard, /room and /report/* are
+      // untouched Next routes on the same origin, so every CTA stays on one host.
+      afterFiles: [{ source: "/", destination: "/index.html" }],
+    };
+  },
   async headers() {
     return [
       {

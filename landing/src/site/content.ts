@@ -8,8 +8,13 @@
 
 export const BRAND = "Watched";
 
-/** The deployed app, so every call to action goes somewhere real. */
-export const APP_URL = "https://watched-zeta.vercel.app";
+/**
+ * The app this page is part of. Empty on purpose: the landing page is served at
+ * the root of the same deployment as the guard console, so every calling to
+ * action is a same-origin path. Pointing these at a hostname would break the
+ * moment the site moves to a custom domain.
+ */
+export const APP_URL = "";
 export const REPO_URL = "https://github.com/VirenayChauhan/watched";
 
 export interface NavItem {
@@ -20,8 +25,8 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { label: "How it works", href: "#how" },
-  { label: "Live demo", href: `${APP_URL}/guard`, external: true },
-  { label: "Room monitor", href: `${APP_URL}/room`, external: true },
+  { label: "Live demo", href: `${APP_URL}/guard` },
+  { label: "Room monitor", href: `${APP_URL}/room` },
   { label: "The desktop app", href: "#desktop" },
   { label: "Source", href: REPO_URL, external: true },
 ];

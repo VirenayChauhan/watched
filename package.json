@@ -2,10 +2,11 @@
   "name": "watched",
   "version": "1.0.0",
   "private": true,
-  "description": "Watched — the screen that guards itself. On-device face counting + instant privacy shield, with a server-side audit trail that never sees a frame.",
+  "description": "Watched \u2014 the screen that guards itself. On-device face counting + instant privacy shield, with a server-side audit trail that never sees a frame.",
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0 --port 3000",
-    "build": "next build",
+    "landing": "node scripts/build-landing.mjs",
+    "build": "npm run landing && next build",
     "start": "next start --hostname 0.0.0.0 --port 3000",
     "typecheck": "tsc --noEmit",
     "vendor:mediapipe": "node scripts/vendor-mediapipe.mjs",

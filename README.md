@@ -141,9 +141,12 @@ run it yourself.
 - Fonts self-hosted through `geist`.
 
 ```
+public/                      generated at deploy time by scripts/build-landing.mjs
+  index.html                 the Vite landing page, served at / by a rewrite
+  assets/  hands/            its bundle and the vendored hand model
 src/
   app/
-    page.tsx                 landing
+    product/page.tsx         the long-form product page (was at /)
     guard/page.tsx           ★ the guarded console
     room/page.tsx            join by code
     room/[code]/page.tsx     second-screen monitor (SSR + SSE)

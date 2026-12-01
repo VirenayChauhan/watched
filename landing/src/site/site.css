@@ -37,11 +37,6 @@
 
   --slab-bg: #f4f4f6;
   --slab-fg: #06070c;
-  --quiet-bg: rgba(255, 255, 255, 0.08);
-  --quiet-bg-hover: rgba(255, 255, 255, 0.15);
-  --quiet-fg: #d7dbe6;
-  --quiet-fg-hover: #ffffff;
-  --hot-bg: rgba(255, 93, 108, 0.12);
 
   --aura-a: rgba(40, 62, 190, 0.5);
   --aura-b: rgba(16, 22, 74, 0.22);
@@ -77,11 +72,6 @@
 
   --slab-bg: #131521;
   --slab-fg: #f5f4f0;
-  --quiet-bg: rgba(16, 18, 30, 0.05);
-  --quiet-bg-hover: rgba(16, 18, 30, 0.1);
-  --quiet-fg: #2b3042;
-  --quiet-fg-hover: #101219;
-  --hot-bg: rgba(214, 63, 82, 0.1);
 
   --aura-a: rgba(84, 116, 255, 0.16);
   --aura-b: rgba(120, 150, 255, 0.1);
@@ -174,30 +164,10 @@ a {
   padding: 16px 20px;
 }
 
+
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.back {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border-radius: 50%;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(8px);
-  cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease;
-}
-
-.back:hover {
-  background: var(--surface-hover);
-  border-color: var(--line-strong);
 }
 
 .wordmark {
@@ -669,40 +639,9 @@ a {
   opacity: clamp(0, calc(1 - var(--p) * 5), 1);
 }
 
-.like {
-  position: absolute;
-  right: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--chip);
-  color: var(--ink);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1;
-  cursor: pointer;
-  backdrop-filter: blur(10px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.3s ease, background 0.2s ease;
-}
-
 .site[data-scrolled="true"] .cta-light {
   opacity: 0;
   pointer-events: none;
-}
-
-.site[data-scrolled="true"] .like {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.like[aria-pressed="true"] {
-  color: var(--hot);
-  background: var(--hot-bg);
 }
 
 /* ------------------------------------------------------------ instrument */
@@ -782,6 +721,10 @@ main {
   padding-bottom: 9vh;
 }
 
+.panel--manifesto {
+  gap: 20px;
+}
+
 .lede {
   max-width: 560px;
   margin: 0;
@@ -804,28 +747,6 @@ main {
   color: var(--cue);
 }
 
-.panel--manifesto,
-.panel--desktop {
-  gap: 20px;
-}
-
-.panel--desktop {
-  padding-bottom: 6vh;
-}
-
-/* Quiet variant: the second call to action should not compete with the first. */
-.cta-blue--quiet {
-  color: var(--quiet-fg);
-  background: var(--quiet-bg);
-  border: 1px solid var(--line);
-  box-shadow: none;
-  backdrop-filter: blur(8px);
-}
-
-.cta-blue--quiet:hover {
-  background: var(--quiet-bg-hover);
-  color: var(--quiet-fg-hover);
-}
 
 .footnote {
   max-width: 560px;
@@ -939,11 +860,6 @@ main {
 
   .topbar {
     padding: 12px 14px;
-  }
-
-  .back {
-    width: 34px;
-    height: 34px;
   }
 
   .lede {

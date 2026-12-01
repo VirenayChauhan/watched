@@ -239,19 +239,24 @@ well under 10 ms at 1350 vertices and 2700 faces.
 | `--p` | What you see |
 | --- | --- |
 | 0 | camera at rest at three quarters, headline solid, white "Book a demo" slab, subcopy at the foot |
-| 0.2 | white slab fades out, the `77 ♥` pill fades in, labels start dropping away |
+| 0.2 | the white slab fades out, labels start dropping away |
 | 0.1–0.42 | the camera grows and turns past face-on; the glowing contour draws itself along its rim |
 | 1 | mesh fills the frame, headline is a 6% ghost behind the panels |
 
-## The three panels
+## The two stops
 
 1. **The hook** — "A screen that blurs itself before anyone reads it." with the
    lede explaining that faces are counted, never identified.
 2. **The claim** — ~300 ms from a second face to a blurred document, and the
-   audit trail that keeps counts and timestamps instead of pixels.
-3. **The ceiling** — the web build shields one tab, the desktop app covers the
-   display, plus the footnote a judge will ask about: phone cameras, mirrors and
-   screenshots still see the screen.
+   audit trail that keeps counts and timestamps instead of pixels, plus the
+   footnote a judge will ask about: phone cameras, mirrors and screenshots still
+   see the screen.
+
+There is no third panel. The page advertised a desktop app whose "notes" were a
+link to this repository; the shell in `desktop/` is unfinished and undistributed,
+so the section, the nav link, the source link and the like counter beside the
+theme switch were all removed rather than softened. The landing page is the front
+door of one product: the web app.
 
 Every call to action points at the deployed app (`/guard`, `/room`), not at a
 `#` anchor — and because the page is served from the same origin as the console,

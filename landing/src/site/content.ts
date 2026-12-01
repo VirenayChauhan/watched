@@ -15,7 +15,6 @@ export const BRAND = "Watched";
  * moment the site moves to a custom domain.
  */
 export const APP_URL = "";
-export const REPO_URL = "https://github.com/VirenayChauhan/watched";
 
 export interface NavItem {
   label: string;
@@ -27,8 +26,6 @@ export const NAV: NavItem[] = [
   { label: "How it works", href: "#how" },
   { label: "Live demo", href: `${APP_URL}/guard` },
   { label: "Room monitor", href: `${APP_URL}/room` },
-  { label: "The desktop app", href: "#desktop" },
-  { label: "Source", href: REPO_URL, external: true },
 ];
 
 export const HEADLINE_LINES = [
@@ -45,13 +42,6 @@ export const MANIFESTO = {
   body: "Roughly 300 milliseconds from a second face to a blurred document, measured on the frame that tripped it. The audit trail keeps the count, the policy and the clock — never the pixels.",
   cta: "Open the guard console",
   href: `${APP_URL}/guard`,
-};
-
-export const DESKTOP = {
-  title: "A tab is the ceiling. So we shipped a window.",
-  body: "The web build shields one browser tab. The desktop app covers the display: a frameless, always-on-top curtain per screen, kept out of screen recordings on macOS and Windows — with the same detection, policy and audit trail underneath.",
-  cta: "Read the desktop notes",
-  href: REPO_URL,
 };
 
 /** The honest limit, on the page, in the same voice as the docs. */

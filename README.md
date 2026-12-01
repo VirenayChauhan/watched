@@ -12,22 +12,71 @@ phone — shows what happened.
 - **Fullstack:** Next.js App Router + Postgres (Neon) — sessions, telemetry ingest, a live SSE channel, a remote kill switch, exports, and shareable reports.
 - **Privacy:** frames never leave the browser. The server stores counts, transitions, and a stopwatch reading. Nothing else — the write schema rejects anything else.
 
+**Live now:** <https://watched-zeta.vercel.app> — landing page at `/`, the guard console at
+[`/guard`](https://watched-zeta.vercel.app/guard). Allow the camera on `/guard`; everything else
+works without it (the console falls back to simulation and says so).
+
 ---
 
 ## The surfaces
 
 | Route | What it is |
 | --- | --- |
-| `/` | The pitch: mechanism, the exact telemetry schema, honest limits, recent sessions. |
+| `/` | **The front door.** The landing page: a Vite-built scroll site served from the same deployment (see [the landing page](#the-landing-page)). |
 | `/guard` | **The product.** Synthetic payroll/medical document behind a live face counter. Blur-on-intrusion, incident log, payload inspector, pairing code, policy controls, keyboard demo triggers. |
 | `/room` | Join a room by code (or pick a recent session). |
 | `/room/[code]` | **The second screen.** Live face count + sparkline, shield state, incident log, policy controls, remote kill switch, pairing QR, and a literal dump of everything that monitor can see. |
 | `/report/[code]` | Post-session report: incidents, shielded time, detection→blur latency, event table, privacy receipt, JSON/CSV export. |
+| `/product` | The long-form version of the pitch, if you want the words without the scroll effects. |
 | `/api/*` | The fullstack layer (see [API](#api)). |
-| `desktop/` | **The native shell.** Electron app that covers every app on the display and blocks OS screen capture — same detector, same policy, same audit trail. |
 
 Demo triggers on `/guard`: keys **0–3** simulate that many faces, **P** overrides the shield
 (logged as an incident), and the "Demo script" toggle runs a 1 → 2 → 1 face loop for a stage run.
+
+---
+
+## The landing page
+
+`/` is not a Next route. `landing/` is its own Vite + React app, and
+`scripts/build-landing.mjs` builds it into `public/{index.html,assets,hands}`, which
+`next.config.ts` rewrites to the root. One deployment, one link:
+**`https://watched-zeta.vercel.app`** opens the landing page, and every call to action on it is a
+same-origin path (`/guard`, `/room`), so the pitch and the product can never drift onto different
+hostnames.
+
+The page itself: a camera object drawn on one canvas (`landing/src/site/scene.ts`, projected from
+a 3D mesh, no WebGL), microtext instrument labels scattered over it, a dark/light switch that
+sweeps a clip-path out of the button, and a scroll-driven turn from wireframe to solid.
+
+### Hand control (on the landing page, off by default)
+
+The hero can be driven without touching anything — but only after you click the hand button. A
+camera on a marketing page is not something to start on its own, and nothing runs until you press.
+
+- **Swipe is the only gesture.** An open hand (two or more straight fingers) crossing 0.15 image
+  widths within 550 ms, roughly horizontally, one per 700 ms, moves the page one stop — the same
+  stops the scroll has. There is no pinch-zoom: a second gesture on the same hand was a second
+  thing to get wrong.
+- **It is taught, not assumed.** While hand control is on and no swipe has landed, the HUD card
+  carries a coach: a hand that sweeps across a track, a meter that fills with the palm's measured
+  travel against the threshold, and a **show me** button that performs one swipe so the effect is
+  visible even if the camera never comes up. It leaves after the first real swipe.
+- **There are visible controls too.** Previous/next arrow buttons at the bottom right and the
+  ← / → keys call the same `move()` the swipe does, so a keyboard user never has to discover a
+  camera gesture to get off the first screen.
+- **On device, and loud when it fails.** MediaPipe's hands solution runs from files we serve
+  ourselves (`public/hands`, vendored by `landing/scripts/vendor-hands.mjs`). Frames go into a
+  640×480 canvas and nowhere else; the self-view in the HUD exists so you can see whether the
+  model found your hand at all. Every silent hang becomes a sentence: assets are preflighted,
+  warm-up is capped at 25 s, each frame has a 6 s timeout, and the readout counts stalled frames.
+- **Two ways in for the bundle.** If the `<script src>` for `hands.js` is refused (a MIME
+  refusal under `nosniff`, an extension, a proxy), the same file is fetched and run from a blob
+  URL, and model URLs carry a `?v=` tag so a cached 404 from an older deployment cannot poison the
+  pipeline.
+
+`landing/README.md` has the details, including the wasm-glue trap: without
+`hands_solution_wasm_bin.js`, MediaPipe does not throw — `send()` simply never answers, and the
+console reads `0 fps` forever.
 
 ---
 
@@ -141,6 +190,9 @@ run it yourself.
 - Fonts self-hosted through `geist`.
 
 ```
+landing/                     the landing page: its own Vite + React app
+  src/site/                  scene.ts, gestures.ts, useHandControl.ts, App.tsx, site.css
+  scripts/vendor-hands.mjs   copy every @mediapipe/hands runtime asset into public/hands
 public/                      generated at deploy time by scripts/build-landing.mjs
   index.html                 the Vite landing page, served at / by a rewrite
   assets/  hands/            its bundle and the vendored hand model
@@ -166,6 +218,7 @@ src/
     store/{memory,postgres,index}.ts
     documents.ts             synthetic sensitive documents + canary tokens
 scripts/
+  build-landing.mjs          build landing/ and copy it into public/
   vendor-mediapipe.mjs       copy wasm/model into public/
   smoke.mjs                  27-check fullstack smoke test
 ```
@@ -194,28 +247,32 @@ tabs landing on two different serverless instances still see the same state.
 
 ## Live deployment
 
-The project is deployed on Vercel as **`watched`** (project `prj_EVhQ4CoihXpmC3X3SqAGuTin3Rwu`), building from
-this branch: production URL `https://watched-zeta.vercel.app` (deployment `dpl_EFshYKjXxae2Jsw6uSaZCGPw3hc2`,
-promoted, alias assigned).
+Live at **`https://watched-zeta.vercel.app`** — project `watched`
+(`prj_EVhQ4CoihXpmC3X3SqAGuTin3Rwu`), built from `arena/f4d301f7-watched`, promoted to production
+with the alias assigned. It is public: the landing page at `/`, the guard console at `/guard`.
 
-Two things to know about that deployment — both have a five-minute fix, spelled out in
-[`docs/FIXES.md`](docs/FIXES.md):
+`/api/health` reports what it is actually talking to, and on production it says:
 
-1. **Deployment protection is on** for the team (`All Deployments` → Vercel Authentication), so the URL asks
-   for a Vercel login. For a public demo link, turn it off in *Project → Settings → Deployment Protection*.
-2. **No `DATABASE_URL` is set yet**, so `/api/health` reports `storage: "memory"` and sessions live inside a
-   single lambda instance. The landing page, guard console, blur, and telemetry all work; pairing the monitor
-   on a *different* instance may 404. Add the Neon string (below) and redeploy to make the trail durable.
+```json
+{"ok":true,"storage":"postgres","ephemeral":false,
+ "note":"Telemetry is persisted in Postgres. Frames never leave the browser."}
+```
 
-### Deploy it yourself
+So sessions and the audit trail survive a cold lambda and pairing works across instances. Nothing
+about that is hidden in an env var you have to guess at — if `storage` ever reads `"memory"`, the
+database string is missing and the doc says so.
 
-## Deploy to Vercel
+---
+
+## Deploy it yourself
 
 1. **Database (recommended).** Create a free Neon Postgres project and copy the pooled
    connection string. Without it the app still deploys, but sessions live inside one lambda
    instance — the monitor/report can 404 when Vercel routes to a different instance.
-2. **Import the repo** at [vercel.com/new](https://vercel.com/new) (framework auto-detected:
-   Next.js; build `next build`; install `npm install` — the postinstall step vendors MediaPipe).
+2. **Import the repo** at [vercel.com/new](https://vercel.com/new). Framework is auto-detected
+   as Next.js; leave the build command alone — `npm run build` first builds `landing/` into
+   `public/` and then runs `next build`, so the landing page ships with the app. `npm install`
+   runs the postinstall steps that vendor MediaPipe's wasm (and the hand model, from `landing/`).
 3. **Environment variable:** `DATABASE_URL` = your Neon string (all environments).
 4. Deploy. Check `/api/health` — `storage: "postgres"`, `ephemeral: false`.
 
@@ -244,6 +301,9 @@ npm run test:doc      # 14 tests for opening a local document: routing + what le
 npm run build         # production build
 npm run verify        # all of the above
 
+cd landing && npm run test:orb && npm run test:gesture
+                      # 15 checks: the camera object's projection, and the swipe maths
+
 npm run dev &         # then, against the running server:
 npm run smoke         # 38 checks: schema rejection, kill switch, SSE, exports, every link
 ```
@@ -266,58 +326,20 @@ code; download refused → open the export URL.
 
 ---
 
-## Desktop app — the shield that actually covers your screen
-
-The browser build protects one tab; that is the honest ceiling of a web page. The native shell
-in [`desktop/`](desktop/README.md) removes it: a frameless window at screen-saver level covers
-every app on the display, clicks and keys land on the curtain instead of Slack, and
-`setContentProtection` keeps the shield out of screen recordings and screenshots on macOS and
-Windows.
-
-```bash
-cd desktop
-npm install
-npm run prepare:server   # bundle the Next server into the app (~90 MB, offline)
-npm start                # or: WATCHED_URL=http://localhost:3000 npm run dev
-npm run dist:mac         # .dmg — also dist:win, dist:linux (build on the target OS)
-```
-
-The shell is a shell, not a fork: `desktop/src/main.ts` boots the bundled Next server on a
-loopback port and loads the real `/guard` page, and the console still owns the policy and the
-telemetry. The only thing that crosses the bridge is one boolean — *is the curtain up* — which
-also drives the `data-shield` attribute in the browser build, so the two can never disagree.
-
-| | Browser | Desktop |
-| --- | --- | --- |
-| Curtain covers | this tab | every app on the display (multi-monitor aware) |
-| Screenshots / recording | captured | excluded by the OS while shielded (macOS, Windows 11/10) |
-| Input while shielded | free | blocked, with a **logged** lift |
-| Kill switch | phone monitor | phone monitor + `⌘⇧H` from anywhere |
-| Offline | needs a server | bundled server, no network, no telemetry |
-
-Platform reality (and the code enforces it): macOS → frosted glass + capture protection;
-Windows 11 ≥ 22H2 → acrylic + capture protection; Windows 10 → opaque curtain + capture
-protection; Linux → opaque curtain, **no** capture exclusion. A transparent shield on a
-compositor that cannot blur would be worse than none, so `resolveShieldMode()` downgrades it.
-A 5-minute watchdog force-lifts a shield whose camera went silent — nobody gets locked out of
-their own machine. See [`desktop/README.md`](desktop/README.md) for the full matrix, signing,
-and troubleshooting.
-
----
-
 ## Honest limits (say these out loud)
 
 - **In the browser it is one tab.** The deployed page blurs the guarded page only; Slack, your
-  IDE, and native apps keep rendering. The [desktop shell](desktop/README.md) covers the whole
-  display, but only that display — a second monitor it is not running on stays visible.
+  IDE, and native apps keep rendering. That is the honest ceiling of a web page, and it is the
+  ceiling of this product.
+- **There is no desktop app.** `desktop/` holds an unfinished Electron experiment — it is not
+  built, signed, or distributed, and nothing on the site claims otherwise.
 - **It needs a camera pointed at the room.** No permission, no protection — the console shows
   "no eyes" rather than a false sense of safety.
 - **Counting is not identity.** Two faces means two faces. No embeddings, no recognition, no
   authentication factor.
-- **A phone camera escapes.** The desktop build asks the OS to exclude its curtain from screen
-  capture (macOS/Windows), but a phone pointed at the display, a mirror behind you, or a
-  capture taken after the shield lifts still bypasses it. The shield is a speed bump with
-  telemetry, not a vault.
+- **A phone camera escapes.** A phone pointed at the display, a mirror behind you, or a capture
+  taken after the shield lifts all bypass it. The shield is a speed bump with telemetry, not a
+  vault.
 - **A second face is not always a threat.** The policy is a knob (`relaxed` / `balanced` /
   `strict`), and the override button exists precisely because you are the one who knows the room.
 
@@ -331,15 +353,15 @@ See [`docs/DEMO.md`](docs/DEMO.md) for a 90-second stage script and the judge Q&
 | --- | --- |
 | "Camera permission was declined" | Browser blocked it, or you are inside an iframe. Open the page in its own tab and allow the camera. |
 | Console shows `simulated` | Camera is blocked and the guard fell back to simulation (probably an embedded preview). Keys 0–3 still drive the full pipeline. |
-| Session 404s on a second device | No `DATABASE_URL`: sessions live in one server process. Fix in [`docs/FIXES.md` §1](docs/FIXES.md) — then `npm run db:check` proves the database before you redeploy. |
+| Session 404s on a second device | `/api/health` says `storage: "memory"` — no `DATABASE_URL` in that environment, so sessions live in one server process. Add the Neon string and redeploy; `npm run db:check` proves the database first. |
 | Detector stuck on "warming" | `public/mediapipe/` is empty — run `npm run vendor:mediapipe` (also runs on `npm install`). |
-| Desktop app: "could not start its local server" | Run `npm run prepare:server` in `desktop/` (it builds the standalone Next server the shell boots). |
 | Report says "That report has expired" | Same cause: memory store. `npm run db:check` + add `DATABASE_URL` to Vercel ([§1](docs/FIXES.md)). |
-| The URL asks for a Vercel login | Deployment Protection is on *All Deployments* ([§2](docs/FIXES.md)). |
+| The URL asks for a Vercel login | Deployment Protection is on *All Deployments* — turn it off in *Project → Settings → Deployment Protection*. |
 | Camera blocked in the preview pane | The preview is a sandboxed iframe; open `/guard` in its own tab ([§3](docs/FIXES.md)). |
 | `phase: production` 404 on report | Codes are per-store; an in-memory restart wipes them. Postgres fixes it. |
 
 ---
 
 Built as a hackathon-scale product with production-shaped edges: no cloud ML, no keys, no
-frames on the wire — just a face counter, a blur, and a ledger.
+frames on the wire — just a face counter, a blur, and a ledger. One link, one database, one
+story.

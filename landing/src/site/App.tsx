@@ -3,7 +3,6 @@ import {
   BRAND,
   CTA_LIGHT,
   CTA_LIGHT_HREF,
-  DESKTOP,
   FOOTNOTE,
   HEADLINE_LINES,
   LABELS,
@@ -72,20 +71,6 @@ function Hand() {
         stroke="currentColor"
         strokeWidth="1.2"
         strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function Heart({ filled }: { filled: boolean }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M8 13.4 2.9 8.5a3 3 0 0 1 4.3-4.2L8 5l.8-.7a3 3 0 0 1 4.3 4.2L8 13.4Z"
-        fill={filled ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth="1.2"
         strokeLinejoin="round"
       />
     </svg>
@@ -174,16 +159,6 @@ export default function App() {
           ? `${metrics.fps} fps · ${metrics.errors} failed frame${metrics.errors === 1 ? "" : "s"}`
           : `${metrics.fps} fps · no hand in frame`;
 
-  const [likes, setLikes] = useState(77);
-  const [liked, setLiked] = useState(false);
-
-  const toggleLike = () => {
-    setLiked((was) => {
-      setLikes((count) => count + (was ? -1 : 1));
-      return !was;
-    });
-  };
-
   return (
     <div className="site" data-scrolled={scrolled}>
       <OrbCanvas className="orb--stage" theme={theme} />
@@ -192,9 +167,6 @@ export default function App() {
 
       <header className="topbar">
         <div className="brand">
-          <button className="back" type="button" aria-label="Back">
-            <ArrowLeft />
-          </button>
           <span className="wordmark">{BRAND}</span>
         </div>
 
@@ -220,16 +192,6 @@ export default function App() {
             >
               {CTA_LIGHT}
             </a>
-            <button
-              className="like"
-              type="button"
-              onClick={toggleLike}
-              aria-pressed={liked}
-              aria-label={`${likes} people saved this`}
-            >
-              <span className="like-count">{likes}</span>
-              <Heart filled={liked} />
-            </button>
           </div>
 
           <button
@@ -364,19 +326,6 @@ export default function App() {
             rel="noreferrer noopener"
           >
             {MANIFESTO.cta}
-          </a>
-        </section>
-
-        <section className="panel panel--desktop" id="desktop">
-          <h2 className="manifesto-title">{DESKTOP.title}</h2>
-          <p className="manifesto-body">{DESKTOP.body}</p>
-          <a
-            className="cta-blue cta-blue--quiet"
-            href={DESKTOP.href}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            {DESKTOP.cta}
           </a>
           <p className="footnote">{FOOTNOTE}</p>
         </section>

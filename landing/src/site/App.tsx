@@ -132,7 +132,11 @@ export default function App() {
   const readout =
     metrics.hand && metrics.grip !== null
       ? `${metrics.fps} fps · pinch ${metrics.grip.toFixed(2)} < ${PINCH_GRIP} · swipe ${metrics.travel.toFixed(2)} ≥ ${SWIPE_TRAVEL}`
-      : `${metrics.fps} fps · no hand in frame`;
+      : metrics.stalls > 0
+        ? `${metrics.fps} fps · ${metrics.stalls} stalled frame${metrics.stalls === 1 ? "" : "s"}`
+        : metrics.errors > 0
+          ? `${metrics.fps} fps · ${metrics.errors} failed frame${metrics.errors === 1 ? "" : "s"}`
+          : `${metrics.fps} fps · no hand in frame`;
 
   const [likes, setLikes] = useState(77);
   const [liked, setLiked] = useState(false);

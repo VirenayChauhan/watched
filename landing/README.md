@@ -153,11 +153,16 @@ screen, and pinching zooms the camera object.
 - **Off by default.** A camera on a marketing page is not something to start on
   its own. The hand button in the topbar starts it, the sun/moon button beside it
   does the same for the theme, and nothing runs until you press.
-- **On device.** `useHandControl.ts` gets a 640×480 stream, feeds it to
-  MediaPipe's hands solution from files we serve ourselves (`scripts/vendor-hands.mjs`
-  copies them out of `@mediapipe/hands` into `public/hands`, which is git-ignored
-  like the guard's face model). No frame leaves the page — the same promise the
-  panels below make.
+- **On device.** `useHandControl.ts` gets a 640×480 stream, draws each frame into
+  its own 640×480 canvas and feeds that to MediaPipe's hands solution, from files
+  we serve ourselves. `scripts/vendor-hands.mjs` copies **every** runtime asset out
+  of `@mediapipe/hands` into `public/hands` (git-ignored, like the guard's face
+  model): the graph, the packed palm-detection data, the landmark `.tflite` files,
+  and — the ones that are easy to miss — the wasm **glue** (`*_wasm_bin.js`) and
+  its `.data` sidecar. Vendoring only the `.wasm` leaves the graph unable to
+  instantiate, and MediaPipe does not throw for that: `send()` simply never
+  resolves, so the HUD reads `0 fps` forever with no error. No frame leaves the
+  page — the same promise the panels below make.
 - **The self-view is the point.** The stream is drawn into a 152×114 tile in the
   HUD with the 21 landmarks painted over it, in one canvas and one path per frame.
   That costs a little code and buys the thing the feature kept failing at: you can
@@ -182,10 +187,14 @@ screen, and pinching zooms the camera object.
   - A fist or a pinching hand never swipes, a slow drift is not a swipe, and the
     hand leaving the frame is reported once, after a beat, so a lost tracker does
     not wall the page off.
-- **Failures are loud, in one line.** No camera API, a refused permission, a
-  camera that opens but never sends a frame, a model that will not load, a run of
-  failing frames, and a hand that is simply not in shot all say so in the HUD —
-  and scrolling plus the browser's own pinch-zoom keep working throughout.
+- **Failures are loud, in one line.** Before the model starts, the six files it
+  will ask for are fetched with HEAD and the missing one is named. Warm-up is
+  awaited with a 25 s cap, every frame has a 6 s timeout, and the readout counts
+  stalled and failed frames. So: no camera API, a refused permission, a camera
+  that opens but never sends a frame, an asset that is not being served, a graph
+  that will not warm up, a graph that stops answering, and a hand that is simply
+  not in shot all say so in the HUD — and scrolling plus the browser's own
+  pinch-zoom keep working throughout.
 
 `npm run test:gesture` covers shape reading (open hand, fist, scale invariance,
 two-finger peace signs), the zoom curve, the readout, swipe direction, slow

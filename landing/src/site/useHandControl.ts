@@ -10,6 +10,12 @@ import { GestureTracker, type Landmark } from "./gestures";
  * and what comes back out is "swipe left", "swipe right" and a zoom number. The
  * self-view exists so the readout can be honest — when a gesture does not fire,
  * you can see whether the hand was found at all.
+ *
+ * The failure this file exists to prevent: MediaPipe does not throw when its
+ * graph cannot start (a missing wasm glue file, a blocked download). `send()`
+ * simply never answers, so the page shows "0 fps" forever with no error. Every
+ * step below — the asset preflight, the warm-up, the per-frame timeout — turns
+ * one of those silent hangs into a sentence on screen.
  */
 
 export type HandStatus = "off" | "starting" | "watching" | "unavailable";
@@ -24,8 +30,12 @@ export type HandMetrics = {
   /** Palm travel across the swipe window, in image widths. */
   travel: number;
   open: boolean;
+  /** Frames handed to the model. */
   sends: number;
+  /** Frames the model threw on. */
   errors: number;
+  /** Frames the model accepted and never answered — the silent failure mode. */
+  stalls: number;
 };
 
 const EMPTY_METRICS: HandMetrics = {
@@ -36,12 +46,13 @@ const EMPTY_METRICS: HandMetrics = {
   open: false,
   sends: 0,
   errors: 0,
+  stalls: 0,
 };
 
 type HandsLike = {
   setOptions: (options: Record<string, unknown>) => void;
   onResults: (callback: (results: { multiHandLandmarks?: Landmark[][] }) => void) => void;
-  send: (input: { image: HTMLVideoElement }) => Promise<void>;
+  send: (input: { image: HTMLVideoElement | HTMLCanvasElement }) => Promise<void>;
   initialize?: () => Promise<void>;
   close?: () => Promise<void>;
 };
@@ -59,6 +70,23 @@ const ZOOM_EASE = 0.16;
 
 /** How long a hand can be missing before the HUD says so. */
 const QUIET_MS = 4200;
+
+/** A frame the model does not answer within this long has hung the graph. */
+const SEND_TIMEOUT = 6000;
+
+/** The model's own working frame — small, so a slow laptop keeps up. */
+const WORK_W = 640;
+const WORK_H = 480;
+
+/** Every file the solution asks locateFile() for. Checked before we start. */
+const ASSETS = [
+  "hands.js",
+  "hands.binarypb",
+  "hands_solution_packed_assets_loader.js",
+  "hands_solution_packed_assets.data",
+  "hands_solution_wasm_bin.js",
+  "hands_solution_wasm_bin.wasm",
+];
 
 /** Bones of MediaPipe's hand model, drawn over the self-view. */
 const BONES: [number, number][] = [
@@ -84,6 +112,28 @@ const BONES: [number, number][] = [
   [19, 20],
   [0, 17],
 ];
+
+/**
+ * A missing asset does not make MediaPipe throw: the graph never starts and every
+ * send() hangs. Ask for the files ourselves first, and name the one that is
+ * missing instead of showing a stalled pipeline.
+ */
+async function preflight(): Promise<void> {
+  for (const file of ASSETS) {
+    let status = 0;
+    try {
+      const response = await fetch(`/hands/${file}`, { method: "HEAD" });
+      status = response.status;
+    } catch {
+      status = 0;
+    }
+    if (status !== 200) {
+      throw new Error(
+        `/hands/${file} is not being served (${status || "network error"}), so the hand model cannot start`,
+      );
+    }
+  }
+}
 
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -224,7 +274,6 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
       elements.video.className = "hand-video";
       elements.canvas.className = "hand-overlay";
       stage.append(elements.video, elements.canvas);
-      (elements.canvas as HTMLCanvasElement).getContext("2d")?.clearRect(0, 0, 1, 1);
     } else if (!stage && !elements.video.isConnected) {
       // No HUD yet (first click, before React has painted it): keep the video in
       // the document anyway, tiny and invisible, so it keeps decoding frames.
@@ -268,6 +317,7 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
     say("starting camera…");
 
     let stream: MediaStream | null = null;
+    let hands: HandsLike | null = null;
     let frame = 0;
 
     const video = document.createElement("video");
@@ -290,12 +340,15 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
       await video.play().catch(() => undefined);
       await waitForFrames(video, 4000);
 
+      say("checking the hand model…");
+      await preflight();
+
       say("loading the hand model…");
       await loadScript("/hands/hands.js");
-      const Hands = (window as unknown as { Hands?: new (config: unknown) => HandsLike }).Hands;
-      if (!Hands) throw new Error("the hand model did not define itself");
+      const Ctor = (window as unknown as { Hands?: new (config: unknown) => HandsLike }).Hands;
+      if (!Ctor) throw new Error("the hand model did not define itself");
 
-      const hands = new Hands({ locateFile: (file: string) => `/hands/${file}` });
+      hands = new Ctor({ locateFile: (file: string) => `/hands/${file}` });
       hands.setOptions({
         maxNumHands: 1,
         modelComplexity: 0,
@@ -304,12 +357,15 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
         minTrackingConfidence: 0.5,
       });
 
-      // Warm the graph up before the first frame, with a cap: if the model cannot
-      // start, say so and keep going rather than hanging on a spinner forever.
+      // Warm the graph up before the first frame. If it does not come up, say so:
+      // a graph that never starts swallows every frame instead of erroring.
       if (hands.initialize) {
+        say("warming the hand model up…");
         await Promise.race([
-          hands.initialize().catch(() => undefined),
-          new Promise((resolve) => setTimeout(resolve, 20000)),
+          hands.initialize(),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("the hand model did not warm up within 25s")), 25000),
+          ),
         ]);
       }
 
@@ -327,15 +383,14 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
         targetZoom.current = tracker.target;
 
         const readout = tracker.readout;
-        const next: HandMetrics = {
+        metricsRef.current = {
           ...metricsRef.current,
           hand: Boolean(landmarks),
           grip: readout ? Number(readout.pinch.toFixed(3)) : null,
           travel: readout ? Number(readout.travel.toFixed(3)) : 0,
           open: readout ? readout.open : false,
         };
-        metricsRef.current = next;
-        paintHand(canvas, landmarks, readout ? readout.gripped : false, next.grip);
+        paintHand(canvas, landmarks, readout ? readout.gripped : false, metricsRef.current.grip);
 
         if (!seenOnce) {
           seenOnce = true;
@@ -355,13 +410,22 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
         }
       });
 
+      // Frames go in as a plain canvas: no dependence on how the browser is
+      // compositing the (mirrored, rounded, clipped) self-view video.
+      const work = document.createElement("canvas");
+      work.width = WORK_W;
+      work.height = WORK_H;
+      const workCtx = work.getContext("2d");
+
       let busy = false;
+      let stopped = false;
       let lastFrame = 0;
       let frames = 0;
       let windowStart = performance.now();
       let published = 0;
 
       const tick = async (now: number) => {
+        if (stopped) return;
         frame = requestAnimationFrame(tick);
 
         // Smooth the zoom every frame, and hand it to React a few times a second.
@@ -375,27 +439,47 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
         if (now - published > 140) {
           published = now;
           setMetrics({ ...metricsRef.current });
-          if (!metricsRef.current.hand && now - lastResult > QUIET_MS) {
+          const seen = metricsRef.current;
+          if (!seen.hand && now - lastResult > QUIET_MS && seen.stalls === 0) {
             say(
-              metricsRef.current.sends > 0
+              seen.sends > 0
                 ? "no hand in frame — palm towards the camera, about an arm's length away"
                 : "the model is not getting frames from the camera",
             );
           }
         }
 
-        if (busy || video.readyState < 2 || now - lastFrame < FRAME_INTERVAL) return;
+        if (busy || !workCtx || !video.videoWidth || now - lastFrame < FRAME_INTERVAL) return;
         busy = true;
         lastFrame = now;
+        workCtx.drawImage(video, 0, 0, work.width, work.height);
+
         try {
-          await hands.send({ image: video });
+          const outcome = await Promise.race([
+            hands!.send({ image: work }).then(() => "ok" as const),
+            new Promise<"stall">((resolve) => setTimeout(() => resolve("stall"), SEND_TIMEOUT)),
+          ]);
+
+          if (outcome === "stall") {
+            const stalls = metricsRef.current.stalls + 1;
+            metricsRef.current = { ...metricsRef.current, stalls };
+            if (stalls === 1) {
+              say("the hand model loaded but is not answering — it may be blocked by the browser");
+            } else {
+              say("the hand model stopped answering — turn hand control off and on to retry");
+              stopped = true;
+              cancelAnimationFrame(frame);
+            }
+            return;
+          }
+
           frames += 1;
+          metricsRef.current = { ...metricsRef.current, sends: metricsRef.current.sends + 1 };
           const elapsed = performance.now() - windowStart;
           if (elapsed > 1000) {
             metricsRef.current = {
               ...metricsRef.current,
               fps: Math.round((frames * 1000) / elapsed),
-              sends: metricsRef.current.sends + frames,
             };
             frames = 0;
             windowStart = performance.now();
@@ -419,14 +503,16 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
       frame = requestAnimationFrame(tick);
 
       cleanup.current = () => {
+        stopped = true;
         cancelAnimationFrame(frame);
         stream?.getTracks().forEach((track) => track.stop());
-        void hands.close?.().catch(() => undefined);
+        void hands?.close?.().catch(() => undefined);
         video.srcObject = null;
       };
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
       video.srcObject = null;
+      void hands?.close?.().catch(() => undefined);
       video.remove();
       canvas.remove();
       elementsRef.current = null;

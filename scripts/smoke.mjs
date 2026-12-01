@@ -201,12 +201,35 @@ async function main() {
   check("room index renders", roomIndex.ok);
   check("room index links straight to reports", roomHtml.includes("/report/"));
 
+  // The landing page is its own Vite build copied into public/, so the HTML served
+  // at "/" is an app shell: there is no React copy in it to grep. Prove the shell,
+  // its bundle, and the hand model it fetches, all from the same origin.
   const landing = await fetch(`${BASE}/`);
   const landingHtml = await landing.text();
+  check("landing page serves the app shell", landing.ok && landingHtml.includes('id="root"'));
+  const landingBundle = landingHtml.match(/\/assets\/[^"']+\.js/)?.[0] ?? "";
+  const bundleReady = landingBundle ? await fetch(`${BASE}${landingBundle}`) : null;
+  check("landing page ships its bundle", Boolean(bundleReady?.ok));
+  // The swipe needs MediaPipe's wasm glue served from our own origin; a 404 here
+  // is the bug that reads as "0 fps" with no error in the browser.
+  const handsAsset = await fetch(`${BASE}/hands/hands.js`);
+  check("landing page ships the hand model", handsAsset.ok);
+
+  // Closing a session used to change one word in a button and nothing else. The
+  // interface is now tested by hand; the API is tested here: the close is stamped,
+  // the report survives it, and a second close is not an error.
+  const throwaway = await post("/api/sessions", { label: "smoke · close" });
+  const closingCode = throwaway.body?.session?.code;
+  const closed = await json(`/api/sessions/${closingCode}`, { method: "DELETE" });
   check(
-    "landing page links to real sessions",
-    landing.ok && /\/report\/(?:[2-9CDFGHJKMNPQRTVWXYZ]{6})/.test(landingHtml),
+    "closing a session stamps endedAt",
+    closed.response.ok && Boolean(closed.body?.session?.endedAt),
+    closed.body?.session?.endedAt ?? "no endedAt",
   );
+  const closedReport = await fetch(`${BASE}/report/${closingCode}`);
+  check("a closed session still has a report", closedReport.ok);
+  const closeAgain = await fetch(`${BASE}/api/sessions/${closingCode}`, { method: "DELETE" });
+  check("closing twice is not an error", closeAgain.ok);
 
   console.log(`\n${passed} checks passed, ${failures.length} failed`);
   if (failures.length > 0) {

@@ -23,7 +23,7 @@ works without it (the console falls back to simulation and says so).
 | Route | What it is |
 | --- | --- |
 | `/` | **The front door.** The landing page: a Vite-built scroll site served from the same deployment (see [the landing page](#the-landing-page)). |
-| `/guard` | **The product.** Synthetic payroll/medical document behind a live face counter. Blur-on-intrusion, incident log, payload inspector, pairing code, policy controls, keyboard demo triggers. |
+| `/guard` | **The product.** Synthetic payroll/medical document behind a live face counter. Blur-on-intrusion, incident log, payload inspector, pairing code, policy controls, keyboard demo triggers — and a **close session** that actually closes it. |
 | `/room` | Join a room by code (or pick a recent session). |
 | `/room/[code]` | **The second screen.** Live face count + sparkline, shield state, incident log, policy controls, remote kill switch, pairing QR, and a literal dump of everything that monitor can see. |
 | `/report/[code]` | Post-session report: incidents, shielded time, detection→blur latency, event table, privacy receipt, JSON/CSV export. |
@@ -152,6 +152,23 @@ window — or drag a file onto it — and the shield protects *that*:
 
 `npm run test:doc` covers the routing and the wire format (14 checks), including "the timeline
 message names no file".
+
+### Closing a session
+
+**close session** in the guard console used to flip a label and print a toast, which reads exactly
+like a dead button: the camera kept counting and the console kept sitting there. Now it:
+
+1. stops the camera, so a closed session is not still watching the room;
+2. sends `DELETE /api/sessions/:code` (`flush` first, so the last events are written), and the
+   server stamps `endedAt`;
+3. covers the console with a card that says the session is closed and offers the two places left
+   to go — **open the report**, or **back to the landing page** — plus **stay here**. Do nothing
+   and it returns to the landing page after four seconds.
+
+The close request is time-boxed at two seconds and its result is checked: if the server does not
+confirm, the card says *"the server did not confirm the close"* with the reason, instead of
+claiming something that did not happen. `npm run smoke` covers the API half — the close is
+stamped, the report is still readable afterwards, and a second close is not an error.
 
 ---
 
@@ -305,7 +322,7 @@ cd landing && npm run test:orb && npm run test:gesture
                       # 15 checks: the camera object's projection, and the swipe maths
 
 npm run dev &         # then, against the running server:
-npm run smoke         # 38 checks: schema rejection, kill switch, SSE, exports, every link
+npm run smoke         # 43 checks: schema rejection, kill switch, close, SSE, exports, every link
 ```
 
 `npm run test:store` runs the real Postgres adapter — real `db/schema.sql`, real SQL, real

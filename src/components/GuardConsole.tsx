@@ -94,6 +94,12 @@ export function GuardConsole() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [copied, setCopied] = useState(false);
   const [ended, setEnded] = useState(false);
+  const [closing, setClosing] = useState(false);
+  /** The user chose to stay on the closed page instead of being sent home. */
+  const [stayOpen, setStayOpen] = useState(false);
+  /** Set when the server did not confirm the close, so the card can say so. */
+  const [closeNote, setCloseNote] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState(4);
 
   const toast = useCallback((text: string, tone?: "warn" | "danger") => {
     const id = Date.now() + Math.random();
@@ -591,11 +597,50 @@ export function GuardConsole() {
     [toast],
   );
 
+  /**
+   * Close the session, then leave it.
+   *
+   * "Close session" used to flip a flag and print a toast, which is
+   * indistinguishable from a dead button: the console kept counting faces and the
+   * page kept sitting there. Now the button stops the camera, records the close
+   * on the server, and puts a card over the console with the two places left to
+   * go — the report, or the landing page — sending you to the landing page after
+   * four seconds unless you stay.
+   *
+   * The DELETE is best-effort and time-boxed: a hanging request must not leave
+   * you staring at a "closing…" button forever. The session ends locally either
+   * way, and the record is whatever the server managed to write.
+   */
   const closeSession = useCallback(async () => {
+    if (closing || ended) return;
+    setClosing(true);
+    setCloseNote(null);
+    // The camera goes first: a closed session should not keep watching the room.
+    detector.stop();
+    const result = await Promise.race([
+      telemetry.endSession(),
+      new Promise<{ ok: false; reason: string }>((resolve) =>
+        setTimeout(() => resolve({ ok: false, reason: "the server did not answer in 2s" }), 2000),
+      ),
+    ]);
+    setCloseNote(result.ok ? null : `The server did not confirm the close — ${result.reason}.`);
+    setClosing(false);
     setEnded(true);
-    await telemetry.endSession();
+    setStayOpen(false);
+    setCountdown(4);
     toast("Session closed. The audit trail stays available at the report link.", "warn");
-  }, [telemetry, toast]);
+  }, [closing, ended, detector, telemetry, toast]);
+
+  // Four seconds to read the card, or press "stay here" and read it at leisure.
+  useEffect(() => {
+    if (!ended || stayOpen) return;
+    if (countdown <= 0) {
+      window.location.assign("/");
+      return;
+    }
+    const timer = window.setTimeout(() => setCountdown((left) => left - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [ended, stayOpen, countdown]);
 
   const forceActive = forcedUntil > Date.now();
   const cameraLive = detector.status === "running" && simulate === null;
@@ -668,14 +713,65 @@ export function GuardConsole() {
           <button
             className="btn btn-sm btn-danger"
             onClick={closeSession}
-            disabled={ended || !telemetry.code}
+            disabled={closing || ended || !telemetry.code}
             type="button"
           >
             <Stop style={{ width: 13, height: 13 }} />
-            {ended ? "closed" : "close session"}
+            {closing ? "closing…" : ended ? "closed" : "close session"}
           </button>
         </div>
       </div>
+
+      {(closing || ended) && (
+        <div
+          className="session-over"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="session-over-title"
+        >
+          <div className="session-over-card">
+            <span className="session-over-mark" aria-hidden="true">
+              <Stop style={{ width: 15, height: 15 }} />
+            </span>
+            <h2 id="session-over-title">{ended ? "Session closed" : "Closing the session…"}</h2>
+            <p>
+              The camera is off and the audit trail is final. It stays readable at the report
+              link — the counts, the policy and the clock, never the pixels.
+            </p>
+            {ended ? (
+              <>
+                {closeNote ? <p className="session-over-warn">{closeNote}</p> : null}
+                <div className="session-over-actions">
+                  {telemetry.code ? (
+                    <Link className="btn btn-primary" href={`/report/${telemetry.code}`}>
+                      Open the report
+                    </Link>
+                  ) : null}
+                  <a className="btn btn-ghost" href="/">
+                    Back to the landing page
+                  </a>
+                  {!stayOpen ? (
+                    <button
+                      className="btn btn-ghost"
+                      type="button"
+                      onClick={() => setStayOpen(true)}
+                    >
+                      stay here
+                    </button>
+                  ) : null}
+                </div>
+                <p className="session-over-note">
+                  {stayOpen
+                    ? "Staying on this page. The session is closed; reload to start a new one."
+                    : `Returning to the landing page in ${countdown}s…`}
+                </p>
+              </>
+            ) : (
+              <p className="session-over-note">Recording the close on the server.</p>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="guard-main">
         <div

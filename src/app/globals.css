@@ -817,6 +817,97 @@ p {
   flex-direction: column;
 }
 
+/* The session is closed: a card, not a toast. Closing used to change one word in
+   a button, which reads exactly like a button that does nothing, so the console
+   now says what happened and offers the two places left to go. */
+.session-over {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(3, 5, 8, 0.72);
+  backdrop-filter: blur(10px);
+  animation: session-over-in 0.25s ease both;
+}
+
+@keyframes session-over-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.session-over-card {
+  width: min(420px, 100%);
+  padding: 26px 26px 22px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: var(--panel-solid);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.session-over-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  color: var(--red);
+  background: var(--red-soft);
+  border: 1px solid rgba(255, 92, 108, 0.32);
+}
+
+.session-over-card h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+
+.session-over-card p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* A close the server did not confirm is not a close, and the card says which. */
+.session-over-warn {
+  margin-top: 14px !important;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 184, 77, 0.3);
+  background: var(--amber-soft);
+  color: var(--amber) !important;
+  font-family: var(--font-mono);
+  font-size: 11px !important;
+  line-height: 1.5 !important;
+  text-align: left;
+}
+
+.session-over-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.session-over-note {
+  margin-top: 14px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.session-over .btn {
+  text-decoration: none;
+}
+
 .guard-topbar {
   display: flex;
   align-items: center;

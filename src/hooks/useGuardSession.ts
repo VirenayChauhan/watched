@@ -21,6 +21,9 @@ export interface SentPayload {
 
 export type Connection = "connecting" | "live" | "offline";
 
+/** What closing a session actually produced. */
+export type EndResult = { ok: true } | { ok: false; reason: string };
+
 const FLUSH_DELAY = 550;
 const MAX_BATCH = 20;
 
@@ -263,14 +266,21 @@ export function useGuardSession(labelOverride?: string) {
     [],
   );
 
-  const endSession = useCallback(async () => {
+  /**
+   * Close the session and say whether the server agreed. Best-effort used to mean
+   * "swallow everything", which let the interface announce a close the server
+   * never wrote; the caller now decides what to tell the user.
+   */
+  const endSession = useCallback(async (): Promise<EndResult> => {
     const active = codeRef.current;
-    if (!active) return;
+    if (!active) return { ok: false, reason: "no session to close" };
     await flush(false);
     try {
-      await fetch(`/api/sessions/${active}`, { method: "DELETE" });
-    } catch {
-      /* best effort */
+      const response = await fetch(`/api/sessions/${active}`, { method: "DELETE" });
+      if (!response.ok) return { ok: false, reason: `server answered ${response.status}` };
+      return { ok: true };
+    } catch (caught) {
+      return { ok: false, reason: caught instanceof Error ? caught.message : "network refused" };
     }
   }, [flush]);
 

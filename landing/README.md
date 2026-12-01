@@ -187,8 +187,13 @@ screen, and pinching zooms the camera object.
   - A fist or a pinching hand never swipes, a slow drift is not a swipe, and the
     hand leaving the frame is reported once, after a beat, so a lost tracker does
     not wall the page off.
+- **The bundle has a second way in.** A `<script src>` has to be served as
+  JavaScript; anything that gates or rewrites that response fails the element
+  with nothing but an error event. So if the plain script tag fails, the same
+  file is fetched and run from a blob URL, and model URLs carry a `?v=` tag so a
+  cached 404 from an earlier deployment cannot poison the pipeline.
 - **Failures are loud, in one line.** Before the model starts, the six files it
-  will ask for are fetched with HEAD and the missing one is named. Warm-up is
+  will ask for are probed (HEAD, then GET) and the missing one is named. Warm-up is
   awaited with a 25 s cap, every frame has a 6 s timeout, and the readout counts
   stalled and failed frames. So: no camera API, a refused permission, a camera
   that opens but never sends a frame, an asset that is not being served, a graph

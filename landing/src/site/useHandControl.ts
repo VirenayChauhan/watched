@@ -78,6 +78,12 @@ const SEND_TIMEOUT = 6000;
 const WORK_W = 640;
 const WORK_H = 480;
 
+/**
+ * Appended to every model URL. Bumping it is how a stale cached 404 — or a stale
+ * copy of the bundle from an earlier deployment — stops mattering.
+ */
+const ASSET_VERSION = "2";
+
 /** Every file the solution asks locateFile() for. Checked before we start. */
 const ASSETS = [
   "hands.js",
@@ -120,13 +126,17 @@ const BONES: [number, number][] = [
  */
 async function preflight(): Promise<void> {
   for (const file of ASSETS) {
-    let status = 0;
-    try {
-      const response = await fetch(`/hands/${file}`, { method: "HEAD" });
-      status = response.status;
-    } catch {
-      status = 0;
-    }
+    const probe = async (method: "HEAD" | "GET") => {
+      try {
+        const response = await fetch(`/hands/${file}?v=${ASSET_VERSION}`, { method, cache: "no-cache" });
+        return response.ok ? 200 : response.status;
+      } catch {
+        return 0;
+      }
+    };
+    // HEAD is cheap; some CDNs refuse it, so ask with a GET before giving up.
+    let status = await probe("HEAD");
+    if (status !== 200) status = await probe("GET");
     if (status !== 200) {
       throw new Error(
         `/hands/${file} is not being served (${status || "network error"}), so the hand model cannot start`,
@@ -135,21 +145,65 @@ async function preflight(): Promise<void> {
   }
 }
 
-function loadScript(src: string): Promise<void> {
+/** Add a classic script to the document and settle when it has run. */
+function injectScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(`script[data-hands]`);
-    if (existing && (window as unknown as { Hands?: unknown }).Hands) {
-      resolve();
-      return;
-    }
     const script = document.createElement("script");
     script.src = src;
     script.async = true;
     script.dataset.hands = "true";
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("hands.js failed to load"));
+    script.onerror = () => reject(new Error(`could not load ${src}`));
     document.head.append(script);
   });
+}
+
+/**
+ * Get MediaPipe's bundle into the page.
+ *
+ * The plain `<script src>` is tried first. If the browser refuses it — a script
+ * element has to be served as JavaScript, and anything that rewrites or gates the
+ * response (a bad content type under `X-Content-Type-Options: nosniff`, an
+ * extension blocking a .js URL) fails the element with nothing but an error event
+ * — we fetch the same text and run it from a blob URL instead, which carries our
+ * own content type. If the fetch fails too, its status and type are reported.
+ */
+async function loadBundle(): Promise<void> {
+  if ((window as unknown as { Hands?: unknown }).Hands) return;
+
+  const url = `/hands/hands.js?v=${ASSET_VERSION}`;
+  try {
+    await injectScript(url);
+    if ((window as unknown as { Hands?: unknown }).Hands) return;
+  } catch {
+    /* fall through to the fetch path */
+  }
+
+  let response: Response | null = null;
+  try {
+    response = await fetch(url, { cache: "no-cache" });
+  } catch {
+    throw new Error(`${url} could not be fetched — the hand model is being blocked`);
+  }
+  if (!response.ok) {
+    throw new Error(`${url} returned ${response.status} for the hand model`);
+  }
+
+  const text = await response.text();
+  if (text.length < 1000) {
+    throw new Error(`${url} came back as ${response.headers.get("content-type") ?? "no type"} instead of JavaScript`);
+  }
+
+  const blob = new Blob([text], { type: "text/javascript" });
+  const blobUrl = URL.createObjectURL(blob);
+  try {
+    await injectScript(blobUrl);
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+  if (!(window as unknown as { Hands?: unknown }).Hands) {
+    throw new Error("the hand model loaded but did not define itself");
+  }
 }
 
 /** Resolve once the video has real pixels, or reject if the camera stays dark. */
@@ -344,11 +398,11 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
       await preflight();
 
       say("loading the hand model…");
-      await loadScript("/hands/hands.js");
+      await loadBundle();
       const Ctor = (window as unknown as { Hands?: new (config: unknown) => HandsLike }).Hands;
       if (!Ctor) throw new Error("the hand model did not define itself");
 
-      hands = new Ctor({ locateFile: (file: string) => `/hands/${file}` });
+      hands = new Ctor({ locateFile: (file: string) => `/hands/${file}?v=${ASSET_VERSION}` });
       hands.setOptions({
         maxNumHands: 1,
         modelComplexity: 0,

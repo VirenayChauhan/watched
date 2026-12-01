@@ -170,6 +170,18 @@ screen, and pinching zooms the camera object.
   in the document — a detached `<video>` can stop decoding frames, and then every
   `send()` either throws or returns nothing, which looks exactly like "it is not
   recognising my hand".
+- **The coach, on the page.** A gesture nobody can see is a gesture nobody can
+  learn, so when hand control is on and no swipe has landed yet, a small card
+  appears: a hand that sweeps across a track at a readable pace, the words "open
+  palm · sweep it sideways", a meter that fills with the palm travel measured
+  against `SWIPE_TRAVEL`, and a **show me** button that performs one swipe so the
+  effect is visible even if the camera never comes up. It vanishes after the first
+  real swipe, or when dismissed (remembered in `localStorage`).
+- **Visible controls, too.** A gesture should not be the only way off the first
+  screen: the pair of arrow buttons at the bottom right and the ← / → keys call the
+  same `move()` the swipe does, so every route between screens is the same code and
+  a mouse or keyboard user never has to discover a camera gesture. They are hidden
+  below 700px, where scrolling is the native gesture.
 - **The readout, in the HUD.** While hand control is on, the card prints the live
   numbers next to the thresholds: `21 fps · pinch 0.48 < 0.7 · swipe 0.12 ≥ 0.15`.
   A gesture that does not fire can then be read rather than guessed at — grip too

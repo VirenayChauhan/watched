@@ -319,8 +319,10 @@ a {
   bottom: 18px;
   z-index: 6;
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 10px;
+  max-width: min(360px, calc(100vw - 40px));
   margin: 0;
   padding: 8px;
   border-radius: 14px;
@@ -386,6 +388,7 @@ a {
 
 .hand-hud-text {
   display: flex;
+  flex: 1 1 120px;
   flex-direction: column;
   justify-content: center;
   gap: 5px;
@@ -417,6 +420,217 @@ a {
 .hand-dot--live {
   background: var(--hot);
   animation: hand-pulse 2.4s ease-in-out infinite;
+}
+
+/* The controls you can see. Same stops as the swipe and the arrow keys, so nobody
+   has to discover a gesture to get off the first screen. */
+.pager {
+  position: fixed;
+  right: 20px;
+  bottom: 18px;
+  z-index: 6;
+  display: flex;
+  gap: 8px;
+}
+
+.pager button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.pager button:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+
+.pager button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.pager button svg {
+  display: block;
+}
+
+.pager-next svg {
+  transform: scaleX(-1);
+}
+
+/* The swipe coach: a hand that actually moves across a track, so the gesture can
+   be copied instead of guessed, and a meter that fills with the palm's travel so
+   "it did not register" becomes "it got to 0.09 of 0.15". */
+.hand-coach {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  animation: coach-in 0.4s ease both;
+}
+
+@keyframes coach-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.coach-track {
+  position: relative;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+/* The line the hand travels along. */
+.coach-track::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 20%, var(--line-strong) 80%, transparent);
+}
+
+.coach-hand {
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-top: -17px;
+  color: var(--ink);
+  animation: coach-sweep 3.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.coach-hand svg {
+  width: 26px;
+  height: 26px;
+}
+
+/* Left, then all the way across, then back: one swipe, at a readable pace. */
+@keyframes coach-sweep {
+  0%,
+  8% {
+    left: 6px;
+    opacity: 0.5;
+  }
+  46%,
+  56% {
+    left: calc(100% - 40px);
+    opacity: 1;
+  }
+  94%,
+  100% {
+    left: 6px;
+    opacity: 0.5;
+  }
+}
+
+.coach-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--footnote);
+}
+
+.coach-arrow--left {
+  left: 4px;
+}
+
+.coach-arrow--right {
+  right: 4px;
+}
+
+.coach-line {
+  margin: 0;
+  color: var(--ink);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+.coach-meter {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.coach-bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--blue);
+  transition: width 0.12s linear;
+}
+
+.coach-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coach-figure {
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+.coach-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hand-coach button {
+  font: inherit;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.hand-coach button:hover {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+.coach-close {
+  padding: 4px 7px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.coach-close:hover {
+  color: var(--ink);
 }
 
 .hand-hud-detail {
@@ -684,6 +898,13 @@ main {
   }
 }
 
+@media (max-width: 700px) {
+  /* Touch screens scroll natively and the HUD owns the bottom edge. */
+  .pager {
+    display: none;
+  }
+}
+
 @media (max-width: 560px) {
   .theme,
   .hand {
@@ -710,6 +931,7 @@ main {
     white-space: normal;
     line-height: 1.45;
   }
+
 
   .wordmark {
     display: none;
@@ -739,6 +961,11 @@ main {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .coach-hand {
+    animation: none;
+    left: calc(50% - 17px);
+  }
+
   html {
     scroll-behavior: auto;
   }

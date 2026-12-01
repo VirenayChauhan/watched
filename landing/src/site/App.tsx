@@ -119,6 +119,19 @@ export default function App() {
     onGesture: setNote,
   });
 
+  // Arrow keys are the gesture's keyboard twin, and the reason the pager buttons
+  // below exist: every way of moving between screens is the same `move()`.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /input|textarea|select/i.test(target.tagName)) return;
+      if (event.key === "ArrowRight") move("left");
+      else if (event.key === "ArrowLeft") move("right");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // A recognised gesture shows for a moment and then the status line goes back
   // to saying what the hands can do.
   useEffect(() => {
@@ -126,6 +139,29 @@ export default function App() {
     const timer = window.setTimeout(() => setNote(""), 1800);
     return () => window.clearTimeout(timer);
   }, [note]);
+  // A gesture nobody can see is a gesture nobody can learn: the coach shows the
+  // motion, the meter fills as the palm travels, and "show me" performs one swipe.
+  // It disappears once a swipe has actually fired, or when it is dismissed.
+  const [coach, setCoach] = useState(() => {
+    try {
+      return localStorage.getItem("watched:hand-coach") !== "dismissed";
+    } catch {
+      return true;
+    }
+  });
+  const closeCoach = () => {
+    setCoach(false);
+    try {
+      localStorage.setItem("watched:hand-coach", "dismissed");
+    } catch {
+      /* private mode, storage disabled — the coach just comes back next time */
+    }
+  };
+  const showMe = () => {
+    setNote("→ next screen");
+    move("left");
+  };
+
   // The live numbers behind the gestures, so a swipe that does not fire can be
   // read off the screen instead of guessed at. Thresholds come from gestures.ts.
   const { metrics } = hand;
@@ -237,7 +273,58 @@ export default function App() {
           <span className="hand-hud-detail">{note || hand.message}</span>
           {hand.enabled && <span className="hand-readout">{readout}</span>}
         </div>
+
+        {coach && !hand.swiped && (
+        <aside className="hand-coach" aria-label="How to swipe">
+                  <div className="coach-track" aria-hidden="true">
+                    <span className="coach-arrow coach-arrow--left">←</span>
+                    <span className="coach-hand">
+                      <Hand />
+                    </span>
+                    <span className="coach-arrow coach-arrow--right">→</span>
+                  </div>
+
+                  <p className="coach-line">
+                    open palm · sweep it sideways
+                  </p>
+
+                  <div className="coach-meter" aria-hidden="true">
+                    <span
+                      className="coach-bar"
+                      style={{ width: `${Math.min(1, metrics.travel / SWIPE_TRAVEL) * 100}%` }}
+                    />
+                  </div>
+
+                  <div className="coach-foot">
+                    <span className="coach-figure">
+                      swipe {metrics.travel.toFixed(2)} / {SWIPE_TRAVEL}
+                    </span>
+                    <span className="coach-actions">
+                      <button type="button" className="coach-show" onClick={showMe}>
+                        show me
+                      </button>
+                      <button
+                        type="button"
+                        className="coach-close"
+                        onClick={closeCoach}
+                        aria-label="Hide the swipe guide"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  </div>
+                </aside>
+        )}
       </div>
+
+      <nav className="pager" aria-label="Move between screens">
+        <button type="button" onClick={() => move("right")} aria-label="Previous screen">
+          <ArrowLeft />
+        </button>
+        <button type="button" className="pager-next" onClick={() => move("left")} aria-label="Next screen">
+          <ArrowLeft />
+        </button>
+      </nav>
 
       <div className="labels" aria-hidden="true">
         {LABELS.map((label) => (

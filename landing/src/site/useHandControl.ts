@@ -298,6 +298,8 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
   const [zoom, setZoom] = useState(1);
   const [message, setMessage] = useState("");
   const [metrics, setMetrics] = useState<HandMetrics>(EMPTY_METRICS);
+  /** Has a swipe ever fired? The on-screen coach stops once it has. */
+  const [swiped, setSwiped] = useState(false);
 
   const enabled = status === "starting" || status === "watching";
   const zoomRef = useRef(1);
@@ -454,6 +456,7 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
 
         for (const event of events) {
           if (event.kind === "swipe") {
+            setSwiped(true);
             callbacks.current.onSwipe(event.direction);
             callbacks.current.onGesture(event.direction === "left" ? "next →" : "← back");
           } else if (event.kind === "pinch") {
@@ -589,5 +592,5 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
 
   useEffect(() => () => cleanup.current?.(), []);
 
-  return { status, message, zoom, enabled, toggle, stageRef, metrics };
+  return { status, message, zoom, enabled, toggle, stageRef, metrics, swiped };
 }

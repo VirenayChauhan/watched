@@ -210,3 +210,50 @@ test("a hand leaving the frame is reported once, after a beat", () => {
   const again = tracker.push(null, 900);
   if (again.some((event) => event.kind === "lost")) throw new Error("lost fired twice");
 });
+
+/* ----------------------------------------------------------------- readout */
+
+/** The same hand with only the named fingers left straight. */
+function withFingers(landmarks, straight) {
+  const copy = landmarks.map((point) => ({ ...point }));
+  const joints = [
+    ["index", 6],
+    ["middle", 10],
+    ["ring", 14],
+    ["pinky", 18],
+  ];
+  for (const [name, pipIndex] of joints) {
+    if (!straight.includes(name)) copy[TIP[name]] = { ...copy[pipIndex] };
+  }
+  return copy;
+}
+
+test("two straight fingers already read as open, one does not", () => {
+  const peace = handShape(withFingers(hand(), ["index", "middle"]));
+  const point = handShape(withFingers(hand(), ["index"]));
+  if (!peace || !point) throw new Error("no shape");
+  if (peace.fingers !== 2) throw new Error(`a peace sign counted ${peace.fingers}`);
+  if (!peace.open) throw new Error("a peace sign is not open");
+  if (point.open) throw new Error("a single finger counted as open");
+});
+
+test("the readout reports the numbers behind a gesture, then goes quiet", () => {
+  const tracker = new GestureTracker();
+  const first = hand({ x: 0.3 });
+  tracker.push(first, 0);
+  const readout = tracker.readout;
+  const shape = handShape(first);
+  if (!readout || !shape) throw new Error("no readout with a hand in the frame");
+  if (Math.abs(readout.pinch - shape.pinch) > 1e-9) {
+    throw new Error(`readout pinch ${readout.pinch} is not the measured ${shape.pinch}`);
+  }
+  if (!readout.open) throw new Error("an open hand is not open in the readout");
+
+  tracker.push(hand({ x: 0.45 }), 100);
+  const moved = tracker.readout;
+  if (!moved) throw new Error("the readout vanished while the hand stayed");
+  if (!(moved.travel > 0.1)) throw new Error(`travel ${moved.travel} after moving 0.15`);
+
+  tracker.push(null, 200);
+  if (tracker.readout) throw new Error("the readout outlived the hand");
+});

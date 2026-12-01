@@ -14,6 +14,7 @@ import {
 import { OrbCanvas } from "./OrbCanvas";
 import { useScrollProgress } from "./useScrollProgress";
 import { useHandControl } from "./useHandControl";
+import { PINCH_GRIP, SWIPE_TRAVEL } from "./gestures";
 import { useTheme } from "./useTheme";
 
 function ArrowLeft() {
@@ -125,6 +126,14 @@ export default function App() {
     const timer = window.setTimeout(() => setNote(""), 1800);
     return () => window.clearTimeout(timer);
   }, [note]);
+  // The live numbers behind the gestures, so a swipe that does not fire can be
+  // read off the screen instead of guessed at. Thresholds come from gestures.ts.
+  const { metrics } = hand;
+  const readout =
+    metrics.hand && metrics.grip !== null
+      ? `${metrics.fps} fps · pinch ${metrics.grip.toFixed(2)} < ${PINCH_GRIP} · swipe ${metrics.travel.toFixed(2)} ≥ ${SWIPE_TRAVEL}`
+      : `${metrics.fps} fps · no hand in frame`;
+
   const [likes, setLikes] = useState(77);
   const [liked, setLiked] = useState(false);
 
@@ -207,13 +216,24 @@ export default function App() {
         </div>
       </header>
 
-      {hand.status !== "off" && (
-        <p className="hand-hud" role="status">
-          <span className={`hand-dot${hand.status === "watching" ? " hand-dot--live" : ""}`} aria-hidden="true" />
-          {hand.status === "watching" ? "hands" : "hand control"}
+      <div
+        className={`hand-hud${hand.status === "off" ? " hand-hud--off" : ""}`}
+        role="status"
+        aria-live="polite"
+      >
+        <div className="hand-view" ref={hand.stageRef} aria-hidden="true" />
+        <div className="hand-hud-text">
+          <span className="hand-hud-line">
+            <span
+              className={`hand-dot${hand.status === "watching" ? " hand-dot--live" : ""}`}
+              aria-hidden="true"
+            />
+            {hand.status === "watching" ? "hands · on device" : "hand control"}
+          </span>
           <span className="hand-hud-detail">{note || hand.message}</span>
-        </p>
-      )}
+          {hand.enabled && <span className="hand-readout">{readout}</span>}
+        </div>
+      </div>
 
       <div className="labels" aria-hidden="true">
         {LABELS.map((label) => (

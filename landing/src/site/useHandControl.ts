@@ -5,18 +5,44 @@ import { GestureTracker, type Landmark } from "./gestures";
  * Hand control for the hero: a webcam, MediaPipe's hands solution running from
  * files we serve ourselves, and the gesture tracker in gestures.ts.
  *
- * Nothing leaves the page. The video element is never put in the document and
- * never drawn: the model reads frames, the tracker reads landmarks, and what
- * comes back out is "swipe left" and a zoom number. That is the same promise the
- * product makes on the panels below.
+ * Nothing leaves the page. The video is drawn into a small self-view in the HUD
+ * and into nothing else: the model reads frames, the tracker reads landmarks,
+ * and what comes back out is "swipe left", "swipe right" and a zoom number. The
+ * self-view exists so the readout can be honest — when a gesture does not fire,
+ * you can see whether the hand was found at all.
  */
 
 export type HandStatus = "off" | "starting" | "watching" | "unavailable";
+
+export type HandMetrics = {
+  /** Frames the model actually processed per second. */
+  fps: number;
+  /** A hand is in the last result. */
+  hand: boolean;
+  /** Thumb tip to index tip, in palm widths. Pinch below PINCH_GRIP. */
+  grip: number | null;
+  /** Palm travel across the swipe window, in image widths. */
+  travel: number;
+  open: boolean;
+  sends: number;
+  errors: number;
+};
+
+const EMPTY_METRICS: HandMetrics = {
+  fps: 0,
+  hand: false,
+  grip: null,
+  travel: 0,
+  open: false,
+  sends: 0,
+  errors: 0,
+};
 
 type HandsLike = {
   setOptions: (options: Record<string, unknown>) => void;
   onResults: (callback: (results: { multiHandLandmarks?: Landmark[][] }) => void) => void;
   send: (input: { image: HTMLVideoElement }) => Promise<void>;
+  initialize?: () => Promise<void>;
   close?: () => Promise<void>;
 };
 
@@ -30,6 +56,34 @@ const FRAME_INTERVAL = 1000 / 24;
 
 /** Zoom the tracker reports, smoothed so the object does not stutter. */
 const ZOOM_EASE = 0.16;
+
+/** How long a hand can be missing before the HUD says so. */
+const QUIET_MS = 4200;
+
+/** Bones of MediaPipe's hand model, drawn over the self-view. */
+const BONES: [number, number][] = [
+  [0, 1],
+  [1, 2],
+  [2, 3],
+  [3, 4],
+  [0, 5],
+  [5, 6],
+  [6, 7],
+  [7, 8],
+  [5, 9],
+  [9, 10],
+  [10, 11],
+  [11, 12],
+  [9, 13],
+  [13, 14],
+  [14, 15],
+  [15, 16],
+  [13, 17],
+  [17, 18],
+  [18, 19],
+  [19, 20],
+  [0, 17],
+];
 
 function loadScript(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -48,10 +102,98 @@ function loadScript(src: string): Promise<void> {
   });
 }
 
+/** Resolve once the video has real pixels, or reject if the camera stays dark. */
+function waitForFrames(video: HTMLVideoElement, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const started = performance.now();
+    const check = () => {
+      if (video.videoWidth > 0 && video.readyState >= 2) {
+        resolve();
+        return;
+      }
+      if (performance.now() - started > timeoutMs) {
+        reject(new Error("the camera opened but never sent a frame"));
+        return;
+      }
+      requestAnimationFrame(check);
+    };
+    check();
+  });
+}
+
+/**
+ * Paint the landmarks over the self-view. The video is CSS-mirrored, so the
+ * coordinates handed in here are already mirrored — dots land under the hand the
+ * way a mirror would show it.
+ */
+function paintHand(
+  canvas: HTMLCanvasElement | null,
+  marks: Landmark[] | null,
+  gripped: boolean,
+  grip: number | null,
+) {
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return;
+
+  const box = canvas.getBoundingClientRect();
+  const width = Math.round(box.width) || 160;
+  const height = Math.round(box.height) || 112;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+  }
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  if (!marks || marks.length < 21) return;
+
+  const at = (index: number) => ({ x: marks[index].x * width, y: marks[index].y * height });
+
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(122, 162, 255, 0.92)";
+  ctx.beginPath();
+  for (const [from, to] of BONES) {
+    const a = at(from);
+    const b = at(to);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(233, 240, 255, 0.95)";
+  for (let index = 0; index < 21; index += 1) {
+    const point = at(index);
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // The pinch: a ring that closes as the fingers do, so the zoom has a cause you
+  // can see instead of a number you have to trust.
+  if (gripped && grip !== null) {
+    const thumb = at(4);
+    const index = at(8);
+    ctx.beginPath();
+    ctx.arc(
+      (thumb.x + index.x) / 2,
+      (thumb.y + index.y) / 2,
+      6 + Math.max(0, 1 - grip) * 22,
+      0,
+      Math.PI * 2,
+    );
+    ctx.strokeStyle = "rgba(78, 240, 168, 0.85)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+}
+
 export function useHandControl({ onSwipe, onGesture }: Options) {
   const [status, setStatus] = useState<HandStatus>("off");
   const [zoom, setZoom] = useState(1);
   const [message, setMessage] = useState("");
+  const [metrics, setMetrics] = useState<HandMetrics>(EMPTY_METRICS);
 
   const enabled = status === "starting" || status === "watching";
   const zoomRef = useRef(1);
@@ -60,32 +202,83 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
   const callbacks = useRef({ onSwipe, onGesture });
   callbacks.current = { onSwipe, onGesture };
 
+  /** The div in the HUD the self-view lives in; App owns it. */
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const elementsRef = useRef<{ video: HTMLVideoElement; canvas: HTMLCanvasElement } | null>(null);
+  const metricsRef = useRef<HandMetrics>(EMPTY_METRICS);
+  const messageRef = useRef("");
+
+  const say = useCallback((next: string) => {
+    if (messageRef.current === next) return;
+    messageRef.current = next;
+    setMessage(next);
+  }, []);
+
+  /** Put the self-view inside the HUD, wherever React has got to. */
+  const mount = useCallback(() => {
+    const elements = elementsRef.current;
+    if (!elements) return;
+    const stage = stageRef.current;
+    if (stage && elements.video.parentElement !== stage) {
+      // Back to the real classes: the loose fallback is 1px and invisible.
+      elements.video.className = "hand-video";
+      elements.canvas.className = "hand-overlay";
+      stage.append(elements.video, elements.canvas);
+      (elements.canvas as HTMLCanvasElement).getContext("2d")?.clearRect(0, 0, 1, 1);
+    } else if (!stage && !elements.video.isConnected) {
+      // No HUD yet (first click, before React has painted it): keep the video in
+      // the document anyway, tiny and invisible, so it keeps decoding frames.
+      elements.video.className = "hand-video hand-video--loose";
+      elements.canvas.className = "hand-overlay hand-overlay--loose";
+      document.body.append(elements.video, elements.canvas);
+    }
+  }, []);
+
+  // The first render after the click is what creates the HUD; pick it up then.
+  useEffect(() => {
+    mount();
+  });
+
   /** Push the smoothed zoom into React at a rate the HUD can follow. */
   const publishZoom = useRef(0);
 
   const stop = useCallback(() => {
     cleanup.current?.();
     cleanup.current = null;
+    elementsRef.current?.video.remove();
+    elementsRef.current?.canvas.remove();
+    elementsRef.current = null;
     targetZoom.current = 1;
     zoomRef.current = 1;
+    metricsRef.current = EMPTY_METRICS;
+    setMetrics(EMPTY_METRICS);
     setZoom(1);
-    setMessage("");
+    say("");
     setStatus("off");
-  }, []);
+  }, [say]);
 
   const start = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       setStatus("unavailable");
-      setMessage("this browser has no camera access — use scroll and pinch");
+      say("this browser has no camera access — scroll and pinch still work");
       return;
     }
 
     setStatus("starting");
-    setMessage("starting camera…");
+    say("starting camera…");
 
     let stream: MediaStream | null = null;
-    let video: HTMLVideoElement | null = null;
     let frame = 0;
+
+    const video = document.createElement("video");
+    video.className = "hand-video";
+    video.playsInline = true;
+    video.muted = true;
+    video.autoplay = true;
+    const canvas = document.createElement("canvas");
+    canvas.className = "hand-overlay";
+    elementsRef.current = { video, canvas };
+    mount();
 
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -93,33 +286,62 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
         audio: false,
       });
 
-      video = document.createElement("video");
-      video.playsInline = true;
-      video.muted = true;
       video.srcObject = stream;
-      await video.play();
+      await video.play().catch(() => undefined);
+      await waitForFrames(video, 4000);
 
+      say("loading the hand model…");
       await loadScript("/hands/hands.js");
       const Hands = (window as unknown as { Hands?: new (config: unknown) => HandsLike }).Hands;
-      if (!Hands) throw new Error("Hands was not defined");
+      if (!Hands) throw new Error("the hand model did not define itself");
 
       const hands = new Hands({ locateFile: (file: string) => `/hands/${file}` });
       hands.setOptions({
         maxNumHands: 1,
         modelComplexity: 0,
-        minDetectionConfidence: 0.6,
-        minTrackingConfidence: 0.55,
+        // Deliberately loose: a hand half out of frame should still be tracked.
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5,
       });
 
+      // Warm the graph up before the first frame, with a cap: if the model cannot
+      // start, say so and keep going rather than hanging on a spinner forever.
+      if (hands.initialize) {
+        await Promise.race([
+          hands.initialize().catch(() => undefined),
+          new Promise((resolve) => setTimeout(resolve, 20000)),
+        ]);
+      }
+
       const tracker = new GestureTracker();
+      let lastResult = performance.now();
+      let seenOnce = false;
 
       hands.onResults((results) => {
+        lastResult = performance.now();
         const raw = results.multiHandLandmarks?.[0] ?? null;
         // Mirrored, so moving your hand to your right moves the dot to the right
         // of the screen — the same way a mirror, and every selfie camera, behaves.
         const landmarks = raw ? raw.map((point) => ({ x: 1 - point.x, y: point.y })) : null;
         const events = tracker.push(landmarks, performance.now());
         targetZoom.current = tracker.target;
+
+        const readout = tracker.readout;
+        const next: HandMetrics = {
+          ...metricsRef.current,
+          hand: Boolean(landmarks),
+          grip: readout ? Number(readout.pinch.toFixed(3)) : null,
+          travel: readout ? Number(readout.travel.toFixed(3)) : 0,
+          open: readout ? readout.open : false,
+        };
+        metricsRef.current = next;
+        paintHand(canvas, landmarks, readout ? readout.gripped : false, next.grip);
+
+        if (!seenOnce) {
+          seenOnce = true;
+          setStatus("watching");
+          say("swipe to move, pinch to zoom");
+        }
 
         for (const event of events) {
           if (event.kind === "swipe") {
@@ -135,6 +357,9 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
 
       let busy = false;
       let lastFrame = 0;
+      let frames = 0;
+      let windowStart = performance.now();
+      let published = 0;
 
       const tick = async (now: number) => {
         frame = requestAnimationFrame(tick);
@@ -146,39 +371,76 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
           setZoom(Number(zoomRef.current.toFixed(3)));
         }
 
-        if (busy || !video || video.readyState < 2 || now - lastFrame < FRAME_INTERVAL) return;
+        // Publish the readout on its own clock, not the model's.
+        if (now - published > 140) {
+          published = now;
+          setMetrics({ ...metricsRef.current });
+          if (!metricsRef.current.hand && now - lastResult > QUIET_MS) {
+            say(
+              metricsRef.current.sends > 0
+                ? "no hand in frame — palm towards the camera, about an arm's length away"
+                : "the model is not getting frames from the camera",
+            );
+          }
+        }
+
+        if (busy || video.readyState < 2 || now - lastFrame < FRAME_INTERVAL) return;
         busy = true;
         lastFrame = now;
         try {
           await hands.send({ image: video });
-        } catch {
-          // A dropped frame is not a reason to stop watching.
+          frames += 1;
+          const elapsed = performance.now() - windowStart;
+          if (elapsed > 1000) {
+            metricsRef.current = {
+              ...metricsRef.current,
+              fps: Math.round((frames * 1000) / elapsed),
+              sends: metricsRef.current.sends + frames,
+            };
+            frames = 0;
+            windowStart = performance.now();
+          }
+        } catch (caught) {
+          // A dropped frame is not a reason to stop watching, but a run of them
+          // is worth saying out loud rather than swallowing.
+          metricsRef.current = { ...metricsRef.current, errors: metricsRef.current.errors + 1 };
+          if (metricsRef.current.errors === 6 && !metricsRef.current.hand) {
+            say(
+              `the hand model keeps failing on this machine — ${
+                caught instanceof Error ? caught.message : String(caught)
+              }`,
+            );
+          }
         } finally {
           busy = false;
         }
       };
 
       frame = requestAnimationFrame(tick);
-      setStatus("watching");
-      setMessage("swipe to move, pinch to zoom");
 
       cleanup.current = () => {
         cancelAnimationFrame(frame);
         stream?.getTracks().forEach((track) => track.stop());
         void hands.close?.().catch(() => undefined);
-        if (video) video.srcObject = null;
+        video.srcObject = null;
       };
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
-      if (video) video.srcObject = null;
+      video.srcObject = null;
+      video.remove();
+      canvas.remove();
+      elementsRef.current = null;
       setStatus("unavailable");
-      setMessage(
-        error instanceof DOMException && error.name === "NotAllowedError"
+      const denied = error instanceof DOMException && error.name === "NotAllowedError";
+      say(
+        denied
           ? "camera permission was refused — scroll and pinch still work"
-          : "hand tracking did not start — scroll and pinch still work",
+          : error instanceof Error
+            ? `${error.message} — scroll and pinch still work`
+            : "hand tracking did not start — scroll and pinch still work",
       );
     }
-  }, []);
+  }, [mount, say]);
 
   const toggle = useCallback(() => {
     if (enabled) stop();
@@ -187,5 +449,5 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
 
   useEffect(() => () => cleanup.current?.(), []);
 
-  return { status, message, zoom, enabled, toggle };
+  return { status, message, zoom, enabled, toggle, stageRef, metrics };
 }

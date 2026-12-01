@@ -153,27 +153,41 @@ screen, and pinching zooms the camera object.
 - **On device.** `useHandControl.ts` gets a 640×480 stream, feeds it to
   MediaPipe's hands solution from files we serve ourselves (`scripts/vendor-hands.mjs`
   copies them out of `@mediapipe/hands` into `public/hands`, which is git-ignored
-  like the guard's face model), and never puts the video in the document. No
-  frame leaves the page — the same promise the panels below make.
+  like the guard's face model). No frame leaves the page — the same promise the
+  panels below make.
+- **The self-view is the point.** The stream is drawn into a 152×114 tile in the
+  HUD with the 21 landmarks painted over it, in one canvas and one path per frame.
+  That costs a little code and buys the thing the feature kept failing at: you can
+  see whether the model has found your hand at all. It is also why the video lives
+  in the document — a detached `<video>` can stop decoding frames, and then every
+  `send()` either throws or returns nothing, which looks exactly like "it is not
+  recognising my hand".
+- **The readout, in the HUD.** While hand control is on, the card prints the live
+  numbers next to the thresholds: `21 fps · pinch 0.48 < 0.7 · swipe 0.12 ≥ 0.15`.
+  A gesture that does not fire can then be read rather than guessed at — grip too
+  wide, or palm travel short of the line, or (the third case) `no hand in frame`.
 - **Gestures.** `gestures.ts` is the whole vocabulary, as pure functions over 21
   landmarks, so it can be tested against synthetic hands with no camera and no
   model:
-  - *Swipe*: an open hand crossing 0.2 image widths within 420ms, roughly
-    horizontally, one per 900ms. Moves one screen — the hero, then each panel —
-    the same stops the scroll has.
+  - *Swipe*: an open hand (two or more straight fingers) crossing 0.15 image
+    widths within 550ms, roughly horizontally, one per 700ms. Moves one screen —
+    the hero, then each panel — the same stops the scroll has.
   - *Pinch*: thumb tip to index tip, measured in palm widths so distance from
-    the lens does not matter. Closing it zooms from 0.9× to 1.65×; the hero
-    follows along a smoothed value fed to `drawScene({ zoom })`.
+    the lens does not matter. Closing it below 0.7 palm widths zooms from 0.9× to
+    1.65×; the hero follows along a smoothed value fed to `drawScene({ zoom })`,
+    and the ring drawn at the pinch point closes with it.
   - A fist or a pinching hand never swipes, a slow drift is not a swipe, and the
     hand leaving the frame is reported once, after a beat, so a lost tracker does
     not wall the page off.
-- **Failures are quiet.** No camera, a refused permission, or a model that will
-  not load all end in the status chip saying so, with scrolling and pinch-to-zoom
-  the browser's own still working.
+- **Failures are loud, in one line.** No camera API, a refused permission, a
+  camera that opens but never sends a frame, a model that will not load, a run of
+  failing frames, and a hand that is simply not in shot all say so in the HUD —
+  and scrolling plus the browser's own pinch-zoom keep working throughout.
 
-`npm run test:gesture` covers shape reading (open hand, fist, scale invariance),
-the zoom curve, swipe direction, slow drift, vertical drags, thumb-and-finger
-cooldowns, and the lost-hand edge cases.
+`npm run test:gesture` covers shape reading (open hand, fist, scale invariance,
+two-finger peace signs), the zoom curve, the readout, swipe direction, slow
+drift, vertical drags, thumb-and-finger cooldowns, and the lost-hand edge cases —
+15 checks.
 
 ## Seeing it without a browser
 

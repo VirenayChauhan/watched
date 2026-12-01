@@ -309,17 +309,21 @@ a {
   background: rgba(45, 69, 255, 0.12);
 }
 
+/* The HUD is a small card: the self-view on the left, the status and the live
+   numbers on the right. It stays in the DOM while hand control is off — hidden,
+   not unmounted — because the video is attached to the self-view element and a
+   video that is not in the document stops decoding frames. */
 .hand-hud {
   position: fixed;
   left: 20px;
   bottom: 18px;
   z-index: 6;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
   margin: 0;
-  padding: 7px 11px;
-  border-radius: 999px;
+  padding: 8px;
+  border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--chip);
   color: var(--muted);
@@ -328,6 +332,79 @@ a {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   backdrop-filter: blur(10px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.hand-hud--off {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+
+.hand-view {
+  position: relative;
+  flex: 0 0 auto;
+  width: 152px;
+  height: 114px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #05060a;
+  border: 1px solid var(--line);
+}
+
+/* Mirrored, because a webcam preview that is not mirrored is unusable: you move
+   your hand right, the picture moves left. The landmarks are mirrored in code to
+   match, so dots and hand line up. */
+.hand-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.hand-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* If the HUD had not been painted yet when the camera started, the media lives
+   in the body instead: still rendered, still decoding, one pixel and invisible. */
+.hand-video--loose,
+.hand-overlay--loose {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hand-hud-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding-right: 4px;
+}
+
+.hand-hud-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hand-readout {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  white-space: nowrap;
 }
 
 .hand-dot {
@@ -617,7 +694,21 @@ main {
   .hand-hud {
     bottom: 12px;
     left: 12px;
+    right: 12px;
     font-size: 9px;
+    gap: 8px;
+  }
+
+  /* A phone in portrait has no room for a card: the self-view shrinks and the
+     readout wraps under the status instead of running off the edge. */
+  .hand-view {
+    width: 96px;
+    height: 72px;
+  }
+
+  .hand-readout {
+    white-space: normal;
+    line-height: 1.45;
   }
 
   .wordmark {

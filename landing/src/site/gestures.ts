@@ -52,7 +52,9 @@ export function handShape(landmarks: Landmark[]): HandShape | null {
     palm,
     pinch: distance(landmarks[TIP.thumb], landmarks[TIP.index]) / palm,
     fingers,
-    open: fingers >= 3,
+    // Two straight fingers is enough: a peace sign reads as intent, and asking
+    // for three loses people who swipe with a relaxed hand.
+    open: fingers >= 2,
     x: (wrist.x + landmarks[MIDDLE_MCP].x) / 2,
     y: (wrist.y + landmarks[MIDDLE_MCP].y) / 2,
   };
@@ -66,13 +68,17 @@ export type HandEvent =
 /**
  * A pinch closer than this zooms in; further apart, it is just a hand.
  * Below the "hold" value the zoom sticks, so letting go does not snap back.
+ *
+ * Exported because the HUD prints the live grip next to the threshold: when a
+ * gesture does not fire, the number on screen says whether the hand was short of
+ * the line or whether no hand was seen at all.
  */
-const PINCH_GRIP = 0.62;
+export const PINCH_GRIP = 0.7;
 
 /** Palm travel that counts as a swipe, in image widths, and how fast. */
-const SWIPE_TRAVEL = 0.2;
-const SWIPE_WINDOW = 420;
-const SWIPE_COOLDOWN = 900;
+export const SWIPE_TRAVEL = 0.15;
+export const SWIPE_WINDOW = 550;
+export const SWIPE_COOLDOWN = 700;
 
 /** How long a swipe stays armed after the hand appears. */
 const ARM_DELAY = 150;
@@ -92,6 +98,16 @@ export function zoomForPinch(pinch: number): number {
 
 type Sample = { at: number; x: number; y: number; open: boolean };
 
+/** What the tracker saw on the last frame, for the on-screen readout. */
+export type HandReadout = {
+  pinch: number;
+  fingers: number;
+  open: boolean;
+  /** Palm travel across the swipe window, in image widths. */
+  travel: number;
+  gripped: boolean;
+};
+
 /**
  * The state machine. Feed it one sample per frame (null when no hand is in
  * view) and it returns whatever that frame means: a swipe, a pinch, or nothing.
@@ -102,6 +118,7 @@ export class GestureTracker {
   private lastSeen = -Infinity;
   private zoom = 1;
   private pinching = false;
+  private lastShape: HandShape | null = null;
 
   /** Current zoom, so the caller can smooth toward it. */
   get target(): number {
@@ -112,10 +129,30 @@ export class GestureTracker {
     return this.pinching;
   }
 
+  /**
+   * The last frame in plain numbers: what the hand was doing, and how far it had
+   * travelled. The page prints these so a gesture that does not fire can be
+   * diagnosed instead of guessed at. Null once the hand has left.
+   */
+  get readout(): HandReadout | null {
+    const shape = this.lastShape;
+    if (!shape) return null;
+    const oldest = this.samples[0];
+    const travel = oldest ? Math.abs(shape.x - oldest.x) : 0;
+    return {
+      pinch: shape.pinch,
+      fingers: shape.fingers,
+      open: shape.open,
+      travel,
+      gripped: this.pinching,
+    };
+  }
+
   push(landmarks: Landmark[] | null, at: number): HandEvent[] {
     const shape = landmarks ? handShape(landmarks) : null;
 
     if (!shape) {
+      this.lastShape = null;
       this.samples = [];
       this.zoom = 1;
       if (this.pinching) this.pinching = false;
@@ -126,9 +163,10 @@ export class GestureTracker {
     }
 
     this.lastSeen = at;
+    this.lastShape = shape;
     this.samples.push({ at, x: shape.x, y: shape.y, open: shape.open });
     // Keep a window a little longer than the swipe test looks at.
-    this.samples = this.samples.filter((sample) => at - sample.at <= 700);
+    this.samples = this.samples.filter((sample) => at - sample.at <= SWIPE_WINDOW + 200);
 
     const events: HandEvent[] = [];
 

@@ -17,6 +17,41 @@ npm run test:gesture  # the hand-control checks, against synthetic hands
 npm run vendor:hands  # re-copy MediaPipe's hands files into public/
 ```
 
+## Deployed
+
+| What | Where |
+| --- | --- |
+| This landing page | https://watched-landing.vercel.app (project `watched-landing`, root dir `landing`, framework Vite, output `dist`) |
+| The Watched product | https://watched-zeta.vercel.app (project `watched`, Next.js, root dir `.`) — a separate project, untouched by landing deploys |
+
+They are two Vercel projects on the same repo on purpose. The product project
+carries the Neon Postgres env vars and builds the Next.js app from the repo
+root; pointing it at `landing/` would either build the wrong thing or break the
+live product, so the landing page got its own project instead.
+
+**`watched-landing`'s production branch is `main`, which has no `landing/`
+directory.** A production deploy therefore has to name the branch explicitly:
+
+```bash
+vercel --prod --cwd landing --git-ref arena/f4d301f7-watched   # or the API, same idea
+```
+
+Pushes to a non-production branch produce a *preview* on `watched-landing`
+(`watched-landing-git-<branch>-*.vercel.app`) and leave the production alias
+where it is. That is the safe path: look at the preview, then promote it.
+
+**Pulling out** is a single click with no blast radius, because nothing about
+the product project is shared: delete or pause `watched-landing` and the
+production URL for the landing page simply stops resolving. `watched-zeta` —
+its deployment, its alias and its database — is a different project and never
+enters the picture.
+
+The build needs `postinstall` (`scripts/vendor-hands.mjs`) to fetch MediaPipe's
+hand files into `public/hands/`, which is git-ignored; if that step is skipped
+the page still renders but the hand-control button reports `unavailable`. Node
+22 was pinned in `package.json` for the same reason — `test:orb` and
+`test:gesture` run through `node --experimental-strip-types`.
+
 ---
 
 # Watched page

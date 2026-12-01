@@ -5,30 +5,42 @@
  *
  * Two jobs:
  *
- * 1. **Parity.** `src/lib/gestures.ts` is a copy of `landing/src/site/gestures.ts`
- *    — the landing page is a separate Vite build, so the two cannot import from
- *    each other. A copy that drifts is worse than no copy, so the same synthetic
- *    hands are run through both trackers here and the event streams must match
- *    exactly.
- * 2. **Meaning.** A swipe pages a dashboard by most of a screen and never off
- *    either end; the maths lives in `src/lib/pageSwipe.ts` so it can be tested
- *    like this at all.
+ * 1. **The vocabulary.** Swipe turns a page, pinch zooms. What counts as each is
+ *    decided in `src/lib/gestures.ts` from landmarks alone, so it can be tested
+ *    against synthetic hands: open vs fist, travel vs drift, grip vs open hand.
+ * 2. **What it does to the document.** Page turns snap and clamp, zoom stays
+ *    inside what the viewer can render — `src/lib/docNavigation.ts`.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import * as app from "../src/lib/gestures.ts";
-import * as landing from "../landing/src/site/gestures.ts";
-import { nextScrollTop } from "../src/lib/pageSwipe.ts";
+import {
+  GestureTracker,
+  PINCH_GRIP,
+  SWIPE_COOLDOWN,
+  SWIPE_TRAVEL,
+  TIP,
+  handShape,
+  zoomForPinch,
+} from "../src/lib/gestures.ts";
+import {
+  DOC_MAX_ZOOM,
+  DOC_MIN_ZOOM,
+  clampZoom,
+  nextPageTop,
+  pageCount,
+  pageHeight,
+  pageIndex,
+} from "../src/lib/docNavigation.ts";
 
 const WRIST = 0;
 const MIDDLE_MCP = 9;
 
 /**
  * A hand, built to spec: `x`/`y` position, `scale` (distance from the lens),
- * and `curl` (0 open, 1 fist).
+ * `curl` (0 open, 1 fist) and `pinch` (thumb-to-index in palm widths).
  */
-function hand({ x = 0.5, y = 0.5, scale = 1, curl = 0 } = {}) {
+function hand({ x = 0.5, y = 0.5, scale = 1, curl = 0, pinch = 1.1 } = {}) {
   const s = 0.13 * scale;
   const at = (dx, dy) => ({ x: x + dx * s, y: y + dy * s });
   const points = new Array(21).fill(0).map(() => at(0, 0));
@@ -45,86 +57,82 @@ function hand({ x = 0.5, y = 0.5, scale = 1, curl = 0 } = {}) {
   for (const [name, offset, mcpIndex, pipIndex] of fingers) {
     points[mcpIndex] = at(offset * 0.5, 0);
     points[pipIndex] = at(offset * 0.8, -0.55);
-    points[app.TIP[name]] = curl ? at(offset * 0.6, -0.15) : at(offset * 0.95, -1.2);
+    points[TIP[name]] = curl ? at(offset * 0.6, -0.15) : at(offset * 0.95, -1.2);
   }
 
   points[1] = at(-0.8, 0.15);
   points[2] = at(-1.0, -0.1);
   points[3] = at(-1.05, -0.35);
-  points[app.TIP.thumb] = { x: points[app.TIP.index].x - 1.1 * s * 0.85, y: points[app.TIP.index].y };
+  points[TIP.thumb] = { x: points[TIP.index].x - pinch * s * 0.85, y: points[TIP.index].y };
 
   return points;
 }
 
-/** The scripted hands both trackers will be fed, in order. */
-const SEQUENCE = [
-  [hand({ x: 0.3, y: 0.5 }), 0],
-  [hand({ x: 0.36, y: 0.51 }), 90],
-  [hand({ x: 0.47, y: 0.5 }), 180],
-  [hand({ x: 0.58, y: 0.49 }), 270],
-  [hand({ x: 0.3, y: 0.5, curl: 1 }), 400],
-  [hand({ x: 0.55, y: 0.5, curl: 1 }), 520],
-  [null, 600],
-  [null, 1000],
-  [hand({ x: 0.75, y: 0.4 }), 1200],
-  [hand({ x: 0.66, y: 0.41 }), 1320],
-  [hand({ x: 0.5, y: 0.4 }), 1440],
-  [hand({ x: 0.5, y: 0.4 }), 1500],
-];
-
-function run(module, frames) {
-  const tracker = new module.GestureTracker();
+/** Run a scripted hand through the tracker and describe the events as strings. */
+function run(frames) {
+  const tracker = new GestureTracker();
   const events = [];
   for (const [landmarks, at] of frames) {
     for (const event of tracker.push(landmarks, at)) {
-      events.push(event.kind === "swipe" ? `swipe:${event.direction}` : event.kind);
+      events.push(
+        event.kind === "swipe"
+          ? `swipe:${event.direction}`
+          : event.kind === "pinch"
+            ? "pinch"
+            : event.kind,
+      );
     }
   }
   return events;
 }
 
-test("the landing page and the app agree on every threshold", () => {
-  assert.equal(app.SWIPE_TRAVEL, landing.SWIPE_TRAVEL);
-  assert.equal(app.SWIPE_WINDOW, landing.SWIPE_WINDOW);
-  assert.equal(app.SWIPE_COOLDOWN, landing.SWIPE_COOLDOWN);
-  assert.deepEqual(app.TIP, landing.TIP);
+/* ------------------------------------------------------------------- shape */
+
+test("an open hand is open, a fist is not, and neither depends on distance", () => {
+  const open = handShape(hand());
+  const fist = handShape(hand({ curl: 1 }));
+  const far = handShape(hand({ scale: 0.6 }));
+  assert.ok(open && fist && far);
+  assert.equal(open.fingers, 4);
+  assert.equal(open.open, true);
+  assert.ok(fist.fingers <= 1);
+  assert.equal(fist.open, false);
+  assert.equal(far.open, true, "a hand across the desk reads the same");
 });
 
-test("the two trackers produce the same events for the same hands", () => {
-  assert.deepEqual(run(app, SEQUENCE), run(landing, SEQUENCE));
+test("a pinch is measured in palm widths, so distance does not change it", () => {
+  const near = handShape(hand({ scale: 2.2, pinch: 0.4 }));
+  const far = handShape(hand({ scale: 0.6, pinch: 0.4 }));
+  assert.ok(near && far);
+  assert.ok(Math.abs(near.pinch - far.pinch) < 1e-9, `${near.pinch} vs ${far.pinch}`);
+  assert.ok(near.pinch < PINCH_GRIP, "a thumb on the index finger did not read as a grip");
 });
 
-test("the two trackers read the same shape from the same landmarks", () => {
-  for (const landmarks of [hand(), hand({ curl: 1 }), hand({ scale: 2.2 }), hand({ scale: 0.6 })]) {
-    const a = app.handShape(landmarks);
-    const b = landing.handShape(landmarks);
-    assert.ok(a && b, "no shape");
-    assert.deepEqual(a, b);
-  }
-});
+/* ------------------------------------------------------------------- swipe */
 
-test("a quick open-hand sweep is one swipe, in the direction of travel", () => {
-  const events = run(app, [
-    [hand({ x: 0.3 }), 0],
-    [hand({ x: 0.36 }), 100],
-    [hand({ x: 0.46 }), 200],
-    [hand({ x: 0.56 }), 300],
-  ]);
-  assert.deepEqual(events, ["swipe:right"]);
-});
-
-test("a sweep the other way is a swipe the other way", () => {
-  const events = run(app, [
-    [hand({ x: 0.7 }), 0],
-    [hand({ x: 0.6 }), 110],
-    [hand({ x: 0.44 }), 240],
-  ]);
-  assert.deepEqual(events, ["swipe:left"]);
-});
-
-test("a fist and a slow drift are not swipes", () => {
+test("an open hand sweeping sideways is one page turn, in that direction", () => {
   assert.deepEqual(
-    run(app, [
+    run([
+      [hand({ x: 0.3 }), 0],
+      [hand({ x: 0.36 }), 100],
+      [hand({ x: 0.46 }), 200],
+      [hand({ x: 0.56 }), 300],
+    ]),
+    ["swipe:right"],
+  );
+  assert.deepEqual(
+    run([
+      [hand({ x: 0.7 }), 0],
+      [hand({ x: 0.6 }), 110],
+      [hand({ x: 0.44 }), 240],
+    ]),
+    ["swipe:left"],
+  );
+});
+
+test("a fist and a slow drift turn nothing", () => {
+  assert.deepEqual(
+    run([
       [hand({ x: 0.3, curl: 1 }), 0],
       [hand({ x: 0.5, curl: 1 }), 120],
       [hand({ x: 0.7, curl: 1 }), 240],
@@ -134,36 +142,96 @@ test("a fist and a slow drift are not swipes", () => {
 
   const drift = [];
   for (let i = 0; i <= 20; i += 1) drift.push([hand({ x: 0.25 + i * 0.02 }), i * 120]);
-  assert.deepEqual(run(app, drift), []);
+  assert.deepEqual(run(drift), []);
 });
 
-test("a hand leaving the frame is reported once, after a beat", () => {
-  assert.deepEqual(run(app, [[hand(), 0], [null, 100]]), []);
-  assert.deepEqual(run(app, [[hand(), 0], [null, 400], [null, 900]]), ["lost"]);
+test("a second swipe inside the cooldown is ignored", () => {
+  const events = run([
+    [hand({ x: 0.2 }), 0],
+    [hand({ x: 0.5 }), 140],
+    [hand({ x: 0.2 }), 260],
+    [hand({ x: 0.5 }), 380],
+  ]);
+  assert.equal(events.filter((event) => event.startsWith("swipe")).length, 1);
+  assert.ok(SWIPE_COOLDOWN > 380, "the cooldown is what makes that true");
 });
 
-/* ------------------------------------------------------------ what it does */
+test("a pinch does not also turn the page", () => {
+  const events = run([
+    [hand({ x: 0.3, pinch: 0.3 }), 0],
+    [hand({ x: 0.45, pinch: 0.3 }), 130],
+    [hand({ x: 0.6, pinch: 0.3 }), 260],
+  ]);
+  assert.ok(events.every((event) => event === "pinch"), events.join(", "));
+});
 
-const SCREEN = 800; // a viewport
-const PAGE = 3000; // a dashboard three screens long
+/* ------------------------------------------------------------------- pinch */
 
-test("a swipe moves one screen and a bit less than two", () => {
-  const down = nextScrollTop(0, SCREEN, "left", PAGE);
-  assert.ok(down > SCREEN * 0.7 && down < SCREEN, `one swipe moved ${down}px`);
-  const back = nextScrollTop(down, SCREEN, "right", PAGE);
+test("pinching zooms in, letting go returns to rest, and the curve is monotonic", () => {
+  const closed = zoomForPinch(0.15);
+  const open = zoomForPinch(0.85);
+  assert.ok(closed > open, `closed ${closed} is not closer than open ${open}`);
+  assert.ok(closed > 1.5, `closed zoom is only ${closed}`);
+  assert.ok(Math.abs(open - 0.85) < 0.001, `open zoom is ${open}`);
+
+  let previous = Infinity;
+  for (let pinch = 0; pinch <= 1.2; pinch += 0.05) {
+    const zoom = zoomForPinch(pinch);
+    assert.ok(zoom <= previous + 1e-9, "the zoom curve is not monotonic");
+    previous = zoom;
+  }
+});
+
+test("a held grip reports a zoom every frame, and reports nothing once let go", () => {
+  const tracker = new GestureTracker();
+  assert.deepEqual(tracker.push(hand({ pinch: 0.3 }), 0).map((event) => event.kind), ["pinch"]);
+  assert.deepEqual(tracker.push(hand({ pinch: 0.25 }), 40).map((event) => event.kind), ["pinch"]);
+  const readout = tracker.readout;
+  assert.ok(readout);
+  assert.equal(readout.gripped, true);
+  assert.deepEqual(tracker.push(hand({ pinch: 1.1 }), 80), []);
+  assert.equal(tracker.readout?.gripped, false);
+});
+
+/* -------------------------------------------------------- the document it moves */
+
+const VIEWPORT = 700; // the visible height of the guarded surface
+
+test("a page is most of the viewport, and a document of three screens has four pages", () => {
+  assert.equal(pageHeight(VIEWPORT), Math.round(VIEWPORT * 0.92));
+  assert.equal(pageCount(pageHeight(VIEWPORT) * 3, VIEWPORT), 3);
+  assert.equal(pageCount(0, VIEWPORT), 1, "an empty document is still one page");
+});
+
+test("a swipe turns exactly one page and stops at both ends", () => {
+  const scrollHeight = pageHeight(VIEWPORT) * 4;
+  const first = nextPageTop(0, VIEWPORT, scrollHeight, "left");
+  assert.equal(first, pageHeight(VIEWPORT));
+  assert.equal(pageIndex(first, VIEWPORT, scrollHeight), 1);
+
+  const back = nextPageTop(first, VIEWPORT, scrollHeight, "right");
   assert.equal(back, 0);
+
+  // At the top, going back does nothing. At the bottom, going on does nothing.
+  assert.equal(nextPageTop(0, VIEWPORT, scrollHeight, "right"), 0);
+  const last = nextPageTop(scrollHeight, VIEWPORT, scrollHeight, "left");
+  assert.equal(pageIndex(last, VIEWPORT, scrollHeight), 3);
+  assert.equal(nextPageTop(last, VIEWPORT, scrollHeight, "left"), last);
 });
 
-test("a swipe never leaves the page at either end", () => {
-  assert.equal(nextScrollTop(0, SCREEN, "right", PAGE), 0);
-  assert.equal(nextScrollTop(PAGE, SCREEN, "left", PAGE), PAGE);
-  assert.equal(nextScrollTop(PAGE, SCREEN, "right", PAGE), PAGE - Math.round(SCREEN * 0.82));
+test("the last page never scrolls past what the document can show", () => {
+  const scrollHeight = pageHeight(VIEWPORT) * 2 + 120; // a short final page
+  const last = nextPageTop(scrollHeight, VIEWPORT, scrollHeight, "left");
+  assert.ok(last <= scrollHeight - VIEWPORT, `${last} is past the end`);
 });
 
-test("a page shorter than the viewport cannot be scrolled by a swipe", () => {
-  assert.equal(nextScrollTop(0, SCREEN, "left", 0), 0);
+test("zoom from a hand is clamped to what the viewer can render", () => {
+  assert.equal(clampZoom(4), DOC_MAX_ZOOM);
+  assert.equal(clampZoom(0.1), DOC_MIN_ZOOM);
+  assert.equal(clampZoom(1.23), 1.23);
+  assert.equal(clampZoom(Number.NaN), 1);
 });
 
-test("every swipe actually moves, even on a tiny viewport", () => {
-  assert.ok(nextScrollTop(0, 1, "left", 10) > 0);
+test("the gesture travels the width it claims to", () => {
+  assert.ok(SWIPE_TRAVEL > 0.1 && SWIPE_TRAVEL < 0.25, `the swipe threshold is ${SWIPE_TRAVEL}`);
 });

@@ -1,11 +1,13 @@
 // MediaPipe's classic hands solution loads its graph, wasm and model from a
 // locateFile() directory. We serve those assets ourselves out of public/ so hand
 // control never depends on a third-party CDN — the same rule as the guard's face
-// detector in the app root.
+// detector, whose wasm is vendored next to these.
 //
 //   npm run vendor:hands
 //
-// The files are git-ignored and copied from node_modules on install.
+// The files are git-ignored and copied from node_modules on install. They used to
+// be copied by the landing build, back when hand control lived on the landing
+// page; the console needs them now, so the app owns them.
 //
 // Copy *everything* the package ships, not a hand-written list. The solution
 // needs more than the .wasm: it loads the wasm glue (`*_wasm_bin.js`), the wasm

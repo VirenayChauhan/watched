@@ -23,9 +23,9 @@ works without it (the console falls back to simulation and says so).
 | Route | What it is |
 | --- | --- |
 | `/` | **The front door.** The landing page: a Vite-built scroll site served from the same deployment (see [the landing page](#the-landing-page)). |
-| `/guard` | **The product.** Synthetic payroll/medical document behind a live face counter. Blur-on-intrusion, incident log, payload inspector, pairing code, policy controls, keyboard demo triggers — and a **close session** that actually closes it. |
+| `/guard` | **The product.** Synthetic payroll/medical document behind a live face counter. Blur-on-intrusion, incident log, payload inspector, pairing code, policy controls, keyboard demo triggers, a **close session** that actually closes it, and optional **hand control**: a swipe turns the document's page, a pinch zooms it. |
 | `/room` | Join a room by code (or pick a recent session). |
-| `/room/[code]` | **The second screen.** Live face count + sparkline, shield state, incident log, policy controls, remote kill switch, pairing QR, and a literal dump of everything that monitor can see. Optional hand control: swipe to page through it. |
+| `/room/[code]` | **The second screen.** Live face count + sparkline, shield state, incident log, policy controls, remote kill switch, pairing QR, and a literal dump of everything that monitor can see. |
 | `/report/[code]` | Post-session report: incidents, shielded time, detection→blur latency, event table, privacy receipt, JSON/CSV export. |
 | `/product` | The long-form version of the pitch, if you want the words without the scroll effects. |
 | `/api/*` | The fullstack layer (see [API](#api)). |
@@ -48,56 +48,30 @@ The page itself: a camera object drawn on one canvas (`landing/src/site/scene.ts
 a 3D mesh, no WebGL), microtext instrument labels scattered over it, a dark/light switch that
 sweeps a clip-path out of the button, and a scroll-driven turn from wireframe to solid.
 
-### Hand control (on the landing page, off by default)
+## Hand control: the document, not the page
 
-The hero can be driven without touching anything — but only after you click the hand button. A
-camera on a marketing page is not something to start on its own, and nothing runs until you press.
+`/guard` carries hand control, and it drives the **document**: a swipe turns a page of the guarded
+surface, a pinch zooms it. Both are things you would otherwise do with a wheel and a modifier on
+the one screen where your hands are busy. Off until you press the button, on-device, frames never
+leaving the page.
 
-- **Swipe is the only gesture.** An open hand (two or more straight fingers) crossing 0.15 image
-  widths within 550 ms, roughly horizontally, one per 700 ms, moves the page one stop — the same
-  stops the scroll has. There is no pinch-zoom: a second gesture on the same hand was a second
-  thing to get wrong.
-- **It is taught, not assumed.** While hand control is on and no swipe has landed, the HUD card
-  carries a coach: a hand that sweeps across a track, a meter that fills with the palm's measured
-  travel against the threshold, and a **show me** button that performs one swipe so the effect is
-  visible even if the camera never comes up. It leaves after the first real swipe.
-- **There are visible controls too.** Previous/next arrow buttons at the bottom right and the
-  ← / → keys call the same `move()` the swipe does, so a keyboard user never has to discover a
-  camera gesture to get off the first screen.
-- **On device, and loud when it fails.** MediaPipe's hands solution runs from files we serve
-  ourselves (`public/hands`, vendored by `landing/scripts/vendor-hands.mjs`). Frames go into a
-  640×480 canvas and nowhere else; the self-view in the HUD exists so you can see whether the
-  model found your hand at all. Every silent hang becomes a sentence: assets are preflighted,
-  warm-up is capped at 25 s, each frame has a 6 s timeout, and the readout counts stalled frames.
-- **Two ways in for the bundle.** If the `<script src>` for `hands.js` is refused (a MIME
-  refusal under `nosniff`, an extension, a proxy), the same file is fetched and run from a blob
-  URL, and model URLs carry a `?v=` tag so a cached 404 from an older deployment cannot poison the
-  pipeline.
-
-`landing/README.md` has the details, including the wasm-glue trap: without
-`hands_solution_wasm_bin.js`, MediaPipe does not throw — `send()` simply never answers, and the
-console reads `0 fps` forever.
-
-### Hand control on the rooms
-
-`/room` and `/room/[code]` carry the same control, because a monitor is exactly the screen you
-want to drive while standing back from the keyboard: the button sits bottom right, the HUD bottom
-left, and it is off until you press it.
-
-- **A swipe pages the dashboard**, by most of a screen and never off either end, in the same
-  direction sense as the landing page. A room has no scroll stops for a swipe to land on, so this
-  is the honest mapping: `src/lib/pageSwipe.ts` is pure maths about `scrollTop`, and it is tested
-  (`npm run test:hand`) rather than eyeballed.
-- **The camera pipeline is the app's own copy** of the landing page's —
-  `src/hooks/useHandGestures.ts` and `src/lib/gestures.ts` — because the landing page is a
-  separate Vite build and the two trees cannot import from each other. A copy that drifts is
-  worse than no copy, so `npm run test:hand` feeds identical synthetic hands to both trackers
-  and fails if the events, the shape readings, or the thresholds differ by anything at all.
-- **`HandControl` defaults its own swipe behaviour.** A server component cannot hand a function
-  to a client component, so `onSwipe` is optional and falls back to "page this document" inside
-  the component; a client parent can still pass its own handler.
-
----
+- **Two gestures, both about the document.** A swipe (open hand, 0.15 image widths of travel
+  within 550 ms) turns one page; a pinch (thumb and index under 0.7 palm widths) sets a zoom
+  between 0.85× and 1.8×, and releasing returns it to the fit. Page turns snap to page boundaries
+  and clamp at both ends, and the zoom is clamped to what the viewer can render — both are pure
+  functions in `src/lib/docNavigation.ts`, tested rather than eyeballed.
+- **It borrows the console's camera.** The guard is already running one, so
+  `useHandGestures({ source })` reads frames from that `<video>`: no second stream, no second
+  camera light, no second permission prompt. The control renders **compact** — one bar, no
+  self-view tile — because the console's own camera preview already shows what the model sees.
+- **Nothing here touches the shield.** Covering stays on the `override`/panic paths, where a
+  press cannot be mistaken for a wave. A gesture that could unblur a document would be a bug
+  waiting for a draught in the room.
+- **The model is the app's own now.** `scripts/vendor-hands.mjs` copies MediaPipe's hands runtime
+  into `public/hands` from the app's `postinstall` (the landing build used to do it, back when the
+  landing page had hands). The camera pipeline is `src/hooks/useHandGestures.ts`, with the
+  diagnostics intact: asset preflight, blob fallback for a refused script element, a 25 s warm-up
+  cap, a 6 s frame timeout, and a readout that counts stalled frames.
 
 ## How it works
 
@@ -227,8 +201,7 @@ run it yourself.
 
 ```
 landing/                     the landing page: its own Vite + React app
-  src/site/                  scene.ts, gestures.ts, useHandControl.ts, App.tsx, site.css
-  scripts/vendor-hands.mjs   copy every @mediapipe/hands runtime asset into public/hands
+  src/site/                  scene.ts, camera.ts, App.tsx, site.css
 public/                      generated at deploy time by scripts/build-landing.mjs
   index.html                 the Vite landing page, served at / by a rewrite
   assets/  hands/            its bundle and the vendored hand model
@@ -245,6 +218,7 @@ src/
   components/                GuardConsole, RoomMonitor, Timeline, DocumentView, HeroDemo…
   hooks/
     useFaceDetector.ts       camera + BlazeFace loop + simulation override
+    useHandGestures.ts       camera → MediaPipe hands → swipe / pinch, on device
     useGuardSession.ts       session lifecycle, telemetry queue, SSE, payload inspector
   lib/
     shieldMachine.ts         ★ pure engage/release logic (the whole policy)
@@ -255,6 +229,7 @@ src/
     documents.ts             synthetic sensitive documents + canary tokens
 scripts/
   build-landing.mjs          build landing/ and copy it into public/
+  vendor-hands.mjs           copy every @mediapipe/hands runtime asset into public/hands
   vendor-mediapipe.mjs       copy wasm/model into public/
   smoke.mjs                  27-check fullstack smoke test
 ```
@@ -334,7 +309,7 @@ npm run test:shield   # 8 tests for the engage/release machine (pure function)
 npm run test:ui       # 13 tests for the buttons' fallbacks (popups, clipboard, downloads)
 npm run test:store    # 12 tests for the Postgres adapter, against real Postgres (PGlite)
 npm run test:doc      # 14 tests for opening a local document: routing + what leaves the tab
-npm run test:hand     # 11 tests: gesture parity with the landing page, swipe paging
+npm run test:hand     # 13 tests: what a swipe is, what a pinch is, and what they do to the page
 npm run build         # production build
 npm run verify        # all of the above
 

@@ -38,11 +38,10 @@ if (!existsSync(join(landing, "package.json"))) {
   process.exit(1);
 }
 
-// Its own dependencies: React 19 in `dependencies`, Vite, TypeScript and
-// MediaPipe hands in `devDependencies`. Vercel runs builds with NODE_ENV=production,
-// which makes npm skip devDependencies by default — and then `tsc` cannot find
-// `vite/client` and the vendored hand model is never copied. Both flags below are
-// load-bearing for that reason.
+// Its own dependencies: React 19 in `dependencies`, Vite and TypeScript in
+// `devDependencies`. Vercel runs builds with NODE_ENV=production, which makes npm
+// skip devDependencies by default — and then `tsc` cannot find `vite/client`. Both
+// flags below are load-bearing for that reason.
 run("npm", ["install", "--include=dev", "--no-package-lock", "--no-audit", "--no-fund"], landing, {
   ...process.env,
   NODE_ENV: "development",
@@ -60,14 +59,16 @@ if (!existsSync(join(dist, "index.html"))) {
 
 mkdirSync(pub, { recursive: true });
 
-// index.html at the root of public/ is the front door; assets/ and hands/ are
-// what it asks for. Market team keeps its own static page.
+// index.html at the root of public/ is the front door and assets/ is what it asks
+// for. Market team keeps its own static page. (The hand model is not copied here:
+// it belongs to the app now, vendored by scripts/vendor-hands.mjs, because the
+// guard console is what uses it.)
 for (const file of ["index.html", "marketeam.html"]) {
   const from = join(dist, file);
   if (existsSync(from)) cpSync(from, join(pub, file));
 }
 
-for (const dir of ["assets", "hands"]) {
+for (const dir of ["assets"]) {
   const from = join(dist, dir);
   const to = join(pub, dir);
   if (!existsSync(from)) continue;

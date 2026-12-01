@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { DocumentView } from "@/components/DocumentView";
+import { HandControl } from "@/components/HandControl";
+import { clampZoom, nextPageTop } from "@/lib/docNavigation";
 import { LocalDocument } from "@/components/LocalDocument";
 import { Timeline } from "@/components/Timeline";
 import {
@@ -642,6 +644,31 @@ export function GuardConsole() {
     return () => window.clearTimeout(timer);
   }, [ended, stayOpen, countdown]);
 
+  /* ------------------------------------------------- hand control: the document */
+
+  /**
+   * Hands drive the document, not the page.
+   *
+   * A swipe turns a page of the guarded surface — the thing you would otherwise
+   * scroll with a wheel while leaning back — and a pinch zooms it, the two
+   * gestures a reader already makes with a mouse. Nothing here touches the
+   * shield: covering stays on the buttons, where a press cannot be mistaken for
+   * a wave.
+   */
+  const docSurfaceRef = useRef<HTMLDivElement | null>(null);
+  const [docZoom, setDocZoom] = useState(1);
+
+  const turnPage = useCallback((direction: "left" | "right") => {
+    const surface = docSurfaceRef.current;
+    if (!surface) return;
+    const top = nextPageTop(surface.scrollTop, surface.clientHeight, surface.scrollHeight, direction);
+    surface.scrollTo({ top, behavior: "smooth" });
+  }, []);
+
+  const zoomDocument = useCallback((zoom: number) => {
+    setDocZoom(clampZoom(zoom));
+  }, []);
+
   const forceActive = forcedUntil > Date.now();
   const cameraLive = detector.status === "running" && simulate === null;
   const monitoring = simulate !== null ? "simulation" : cameraLive ? "camera" : "blind";
@@ -721,6 +748,19 @@ export function GuardConsole() {
           </button>
         </div>
       </div>
+
+      {/* Hands on the document: the console already owns the camera, so the hand
+          model reads the same frames instead of asking for a second stream. A
+          swipe turns a page, a pinch zooms; neither touches the shield. */}
+      {!ended && (
+        <HandControl
+          compact
+          source={detector.videoRef}
+          onSwipe={turnPage}
+          onZoom={zoomDocument}
+          hint="swipe to turn the page · pinch to zoom"
+        />
+      )}
 
       {(closing || ended) && (
         <div
@@ -834,20 +874,22 @@ export function GuardConsole() {
               />
             </div>
 
-            <div className="guard-surface">
-              {localDoc ? (
-                <LocalDocument
-                  name={localDoc.meta.name}
-                  kind={localDoc.meta.kind}
-                  url={localDoc.url}
-                  text={localDoc.text}
-                  truncated={localDoc.truncated}
-                />
-              ) : doc ? (
-                <DocumentView doc={doc} />
-              ) : (
-                <div className="timeline-empty">Loading document…</div>
-              )}
+            <div className="guard-surface" ref={docSurfaceRef}>
+              <div className="doc-zoom" style={docZoom === 1 ? undefined : { zoom: docZoom }}>
+                {localDoc ? (
+                  <LocalDocument
+                    name={localDoc.meta.name}
+                    kind={localDoc.meta.kind}
+                    url={localDoc.url}
+                    text={localDoc.text}
+                    truncated={localDoc.truncated}
+                  />
+                ) : doc ? (
+                  <DocumentView doc={doc} />
+                ) : (
+                  <div className="timeline-empty">Loading document…</div>
+                )}
+              </div>
             </div>
 
             {dropActive ? (

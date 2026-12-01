@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { GestureTracker, type Landmark } from "@/lib/gestures";
 
 /**
@@ -31,6 +31,9 @@ export type HandMetrics = {
   /** Palm travel across the swipe window, in image widths. */
   travel: number;
   open: boolean;
+  /** A grip is being held (a pinch), and how tight it is. */
+  gripped: boolean;
+  zoom: number;
   /** Frames handed to the model. */
   sends: number;
   /** Frames the model threw on. */
@@ -44,6 +47,8 @@ const EMPTY_METRICS: HandMetrics = {
   hand: false,
   travel: 0,
   open: false,
+  gripped: false,
+  zoom: 0,
   sends: 0,
   errors: 0,
   stalls: 0,
@@ -59,8 +64,18 @@ type HandsLike = {
 
 type Options = {
   onSwipe: (direction: "left" | "right") => void;
+  /** The pinch's zoom target, every frame while the fingers are held together. */
+  onZoom?: (zoom: number) => void;
   /** Called with a short description of what was just recognised. */
   onGesture?: (label: string) => void;
+  /**
+   * An existing camera <video> to read frames from. The guard console is already
+   * running one, and opening a second stream would mean a second camera light,
+   * a second permission prompt on some browsers, and two decoders for one job.
+   * When this is given, no stream is opened and no self-shot is drawn: the
+   * console's own preview is the self-view.
+   */
+  source?: RefObject<HTMLVideoElement | null>;
 };
 
 const FRAME_INTERVAL = 1000 / 24;
@@ -271,7 +286,7 @@ function paintHand(canvas: HTMLCanvasElement | null, marks: Landmark[] | null) {
   }
 }
 
-export function useHandGestures({ onSwipe, onGesture }: Options) {
+export function useHandGestures({ onSwipe, onZoom, onGesture, source }: Options) {
   const [status, setStatus] = useState<HandStatus>("off");
   const [message, setMessage] = useState("");
   const [metrics, setMetrics] = useState<HandMetrics>(EMPTY_METRICS);
@@ -280,8 +295,8 @@ export function useHandGestures({ onSwipe, onGesture }: Options) {
 
   const enabled = status === "starting" || status === "watching";
   const cleanup = useRef<(() => void) | null>(null);
-  const callbacks = useRef({ onSwipe, onGesture });
-  callbacks.current = { onSwipe, onGesture };
+  const callbacks = useRef({ onSwipe, onZoom, onGesture });
+  callbacks.current = { onSwipe, onZoom, onGesture };
 
   /** The div the self-view lives in; the component owns it. */
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -341,25 +356,39 @@ export function useHandGestures({ onSwipe, onGesture }: Options) {
     let hands: HandsLike | null = null;
     let frame = 0;
 
-    const video = document.createElement("video");
-    video.className = "hand-video";
-    video.playsInline = true;
-    video.muted = true;
-    video.autoplay = true;
-    const canvas = document.createElement("canvas");
-    canvas.className = "hand-overlay";
-    elementsRef.current = { video, canvas };
-    mount();
+    // Shared camera: borrow the console's element, do not open a second stream.
+    const shared = source?.current ?? null;
+
+    let video: HTMLVideoElement;
+    let canvas: HTMLCanvasElement | null = null;
+    if (shared) {
+      video = shared;
+    } else {
+      video = document.createElement("video");
+      video.className = "hand-video";
+      video.playsInline = true;
+      video.muted = true;
+      video.autoplay = true;
+      canvas = document.createElement("canvas");
+      canvas.className = "hand-overlay";
+      elementsRef.current = { video, canvas };
+      mount();
+    }
 
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 640, height: 480, facingMode: "user" },
-        audio: false,
-      });
+      if (shared) {
+        say("finding the console's camera…");
+        await waitForFrames(shared, 4000);
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 640, height: 480, facingMode: "user" },
+          audio: false,
+        });
 
-      video.srcObject = stream;
-      await video.play().catch(() => undefined);
-      await waitForFrames(video, 4000);
+        video.srcObject = stream;
+        await video.play().catch(() => undefined);
+        await waitForFrames(video, 4000);
+      }
 
       say("checking the hand model…");
       await preflight();
@@ -412,20 +441,25 @@ export function useHandGestures({ onSwipe, onGesture }: Options) {
           hand: Boolean(landmarks),
           travel: readout ? Number(readout.travel.toFixed(3)) : 0,
           open: readout ? readout.open : false,
+          gripped: readout ? readout.gripped : false,
+          zoom: readout && readout.gripped ? Number(readout.pinch.toFixed(3)) : 0,
         };
-        paintHand(canvas, landmarks);
+        if (canvas) paintHand(canvas, landmarks);
 
         if (!seenOnce) {
           seenOnce = true;
           setStatus("watching");
-          say("swipe to move through the page");
+          say("swipe to turn the page · pinch to zoom");
         }
 
         for (const event of events) {
           if (event.kind === "swipe") {
             setSwiped(true);
             callbacks.current.onSwipe(event.direction);
-            callbacks.current.onGesture?.(event.direction === "left" ? "next →" : "← back");
+            callbacks.current.onGesture?.(event.direction === "left" ? "next page →" : "← previous page");
+          } else if (event.kind === "pinch") {
+            callbacks.current.onZoom?.(event.zoom);
+            callbacks.current.onGesture?.(`zoom ${event.zoom.toFixed(2)}×`);
           } else if (event.kind === "lost") {
             callbacks.current.onGesture?.("");
           }
@@ -502,28 +536,33 @@ export function useHandGestures({ onSwipe, onGesture }: Options) {
       cleanup.current = () => {
         stopped = true;
         cancelAnimationFrame(frame);
+        // Only stop tracks this hook opened: the console's camera is its own.
         stream?.getTracks().forEach((track) => track.stop());
         void model.close?.().catch(() => undefined);
-        video.srcObject = null;
+        if (!shared) video.srcObject = null;
       };
     } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
-      video.srcObject = null;
+      if (!shared) video.srcObject = null;
       void hands?.close?.().catch(() => undefined);
-      video.remove();
-      canvas.remove();
+      if (!shared) {
+        video.remove();
+        canvas?.remove();
+      }
       elementsRef.current = null;
       setStatus("unavailable");
       const denied = error instanceof DOMException && error.name === "NotAllowedError";
       say(
         denied
-          ? "camera permission was refused — scrolling still works"
-          : error instanceof Error
-            ? `${error.message} — scrolling still works`
-            : "hand tracking did not start — scrolling still works",
+          ? "camera permission was refused — the console still works"
+          : shared && error instanceof Error && /never sent a frame/.test(error.message)
+            ? "the console's camera is not sending frames — start it first"
+            : error instanceof Error
+              ? `${error.message} — the console still works`
+              : "hand tracking did not start — the console still works",
       );
     }
-  }, [mount, say]);
+  }, [mount, say, source]);
 
   const toggle = useCallback(() => {
     if (enabled) stop();

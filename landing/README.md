@@ -4,7 +4,7 @@ Two independent pages in one Vite app.
 
 | Route | Page |
 | --- | --- |
-| `/` | **Watched** — scroll-driven hero in dark or light: a wireframe webcam behind pinned type that turns, outlines itself and becomes the lattice, with optional hand control |
+| `/` | **Watched** — scroll-driven hero in dark or light: a wireframe webcam behind pinned type that turns, outlines itself and becomes the lattice |
 | `/marketeam.html` | **Marketeam** — light marketing-talent hero: typewriter headline, orbiting avatars, logo ticker |
 
 ```bash
@@ -13,8 +13,6 @@ npm install
 npm run dev      # http://localhost:5174  (Marketeam at /marketeam.html)
 npm run build    # typecheck + both pages into dist/ + orb geometry tests
 npm run test:orb      # the camera geometry checks on their own
-npm run test:gesture  # the hand-control checks, against synthetic hands
-npm run vendor:hands  # re-copy MediaPipe's hands files into public/
 ```
 
 ## Deployed — one site, one link
@@ -34,14 +32,14 @@ front door of the product deployment instead:
 - `scripts/build-landing.mjs` installs this folder's dependencies, runs
   `npm run build` here (typecheck + Vite + both test suites), and copies
   `landing/dist` into the Next app's `public/`: `index.html`, `marketeam.html`,
-  `assets/`, `hands/`. All four are git-ignored — they are built at deploy time.
+  `assets/`. All three are git-ignored — they are built at deploy time.
 - `next.config.ts` rewrites `/` to `/index.html`, so the static page is served at
   the root while `/guard`, `/room`, `/report/*` and `/api/*` stay Next routes on
   the same origin.
 - `content.ts` therefore keeps `APP_URL = ""`: every call to action is a relative
   path, so nothing breaks when this moves to a custom domain.
 - The root `npm run build` runs the landing first, which means a hero that fails
-  its geometry or gesture tests fails the product build too.
+  its geometry tests fail the product build too.
 
 Retiring the second project is one click — `watched-landing` was deleted once
 this shipped. To bring a standalone copy back (a design review, a different
@@ -49,10 +47,7 @@ hostname): new Vercel project, root directory `landing`, framework Vite, build
 `npm run build`, output `dist`, and deploy a branch that actually contains
 `landing/` — the production branch is `main`, which does not.
 
-The build needs `postinstall` (`scripts/vendor-hands.mjs`) to fetch MediaPipe's
-hand files into `public/hands/`, which is git-ignored; if that step is skipped
-the page still renders but the hand-control button reports a failure. Node 22 was
-pinned in `package.json` for the same reason — `test:orb` and `test:gesture` run
+Node 22 was pinned in `package.json` because `test:orb` runs
 through `node --experimental-strip-types`.
 
 ---
@@ -147,73 +142,12 @@ stylesheet:
 
 ## Hand control
 
-The hero can be driven without touching anything: an open hand swipes to the next
-screen. Swipe is the only gesture — there is no pinch-zoom. A second gesture on the
-same hand is a second thing to get wrong, and "is this a swipe or a pinch" was part
-of why the controls were hard to learn.
-
-- **Off by default.** A camera on a marketing page is not something to start on
-  its own. The hand button in the topbar starts it, the sun/moon button beside it
-  does the same for the theme, and nothing runs until you press.
-- **On device.** `useHandControl.ts` gets a 640×480 stream, draws each frame into
-  its own 640×480 canvas and feeds that to MediaPipe's hands solution, from files
-  we serve ourselves. `scripts/vendor-hands.mjs` copies **every** runtime asset out
-  of `@mediapipe/hands` into `public/hands` (git-ignored, like the guard's face
-  model): the graph, the packed palm-detection data, the landmark `.tflite` files,
-  and — the ones that are easy to miss — the wasm **glue** (`*_wasm_bin.js`) and
-  its `.data` sidecar. Vendoring only the `.wasm` leaves the graph unable to
-  instantiate, and MediaPipe does not throw for that: `send()` simply never
-  resolves, so the HUD reads `0 fps` forever with no error. No frame leaves the
-  page — the same promise the panels below make.
-- **The self-view is the point.** The stream is drawn into a 152×114 tile in the
-  HUD with the 21 landmarks painted over it, in one canvas and one path per frame.
-  That costs a little code and buys the thing the feature kept failing at: you can
-  see whether the model has found your hand at all. It is also why the video lives
-  in the document — a detached `<video>` can stop decoding frames, and then every
-  `send()` either throws or returns nothing, which looks exactly like "it is not
-  recognising my hand".
-- **The coach, on the page.** A gesture nobody can see is a gesture nobody can
-  learn, so when hand control is on and no swipe has landed yet, a small card
-  appears: a hand that sweeps across a track at a readable pace, the words "open
-  palm · sweep it sideways", a meter that fills with the palm travel measured
-  against `SWIPE_TRAVEL`, and a **show me** button that performs one swipe so the
-  effect is visible even if the camera never comes up. It vanishes after the first
-  real swipe, or when dismissed (remembered in `localStorage`).
-- **Visible controls, too.** A gesture should not be the only way off the first
-  screen: the pair of arrow buttons at the bottom right and the ← / → keys call the
-  same `move()` the swipe does, so every route between screens is the same code and
-  a mouse or keyboard user never has to discover a camera gesture. They are hidden
-  below 700px, where scrolling is the native gesture.
-- **The readout, in the HUD.** While hand control is on, the card prints the live
-  numbers next to the threshold: `21 fps · open · swipe 0.12 / 0.15`. A gesture
-  that does not fire can then be read rather than guessed at — hand not open
-  enough, palm travel short of the line, or `no hand in frame`.
-- **Gestures.** `gestures.ts` is the whole vocabulary, as pure functions over 21
-  landmarks, so it can be tested against synthetic hands with no camera and no
-  model:
-  - *Swipe*: an open hand (two or more straight fingers) crossing 0.15 image
-    widths within 550ms, roughly horizontally, one per 700ms. Moves one screen —
-    the hero, then each panel — the same stops the scroll has.
-  - A fist never swipes, a slow drift is not a swipe, and the
-    hand leaving the frame is reported once, after a beat, so a lost tracker does
-    not wall the page off.
-- **The bundle has a second way in.** A `<script src>` has to be served as
-  JavaScript; anything that gates or rewrites that response fails the element
-  with nothing but an error event. So if the plain script tag fails, the same
-  file is fetched and run from a blob URL, and model URLs carry a `?v=` tag so a
-  cached 404 from an earlier deployment cannot poison the pipeline.
-- **Failures are loud, in one line.** Before the model starts, the six files it
-  will ask for are probed (HEAD, then GET) and the missing one is named. Warm-up is
-  awaited with a 25 s cap, every frame has a 6 s timeout, and the readout counts
-  stalled and failed frames. So: no camera API, a refused permission, a camera
-  that opens but never sends a frame, an asset that is not being served, a graph
-  that will not warm up, a graph that stops answering, and a hand that is simply
-  not in shot all say so in the HUD — and scrolling keeps working throughout.
-
-`npm run test:gesture` covers shape reading (open hand, fist, scale invariance,
-two-finger peace signs), that a pinch is inert and no longer blocks a swipe, the
-readout, swipe direction, slow drift, vertical drags, the cooldown, and the
-lost-hand edge cases — 13 checks.
+There is none on this page any more. Gestures live in the guard console, where
+they do something a reader would otherwise do with a mouse: `src/lib/gestures.ts`
+and `src/components/HandControl.tsx` in the app turn a page and pinch to zoom a
+document. A swipe that moves you between marketing panels was a gimmick, and it
+was the second home for the same camera — one copy of the pipeline, in the app,
+is the honest arrangement.
 
 ## Seeing it without a browser
 

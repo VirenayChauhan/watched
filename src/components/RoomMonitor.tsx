@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copyText } from "@/lib/browser";
-import { pageBy } from "@/lib/pageSwipe";
-import { HandControl } from "@/components/HandControl";
 import { Timeline } from "@/components/Timeline";
 import {
   Activity,
@@ -568,10 +566,6 @@ export function RoomMonitor({ initial }: { initial: SessionSnapshot }) {
           </p>
         </aside>
       </div>
-
-      {/* Hands, if you want them: the monitor is a long dashboard and a swipe is
-          one screen of it, so the phone can sit on a stand across the desk. */}
-      <HandControl onSwipe={pageBy} hint="swipe to move through the monitor" />
 
       {flash ? (
         <div className="toast-stack">

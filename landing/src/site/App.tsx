@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import {
   BRAND,
   CTA_LIGHT,
@@ -12,8 +12,6 @@ import {
 } from "./content";
 import { OrbCanvas } from "./OrbCanvas";
 import { useScrollProgress } from "./useScrollProgress";
-import { useHandControl } from "./useHandControl";
-import { SWIPE_TRAVEL } from "./gestures";
 import { useTheme } from "./useTheme";
 
 function ArrowLeft() {
@@ -63,24 +61,9 @@ function Moon() {
   );
 }
 
-function Hand() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-      <path
-        d="M6.4 8.6V4.9a1.15 1.15 0 0 1 2.3 0v3.5m0 0V3.6a1.15 1.15 0 0 1 2.3 0v4.8m0 0V4.6a1.15 1.15 0 0 1 2.3 0v5.2m0 0V7.1a1.15 1.15 0 0 1 2.3 0v5.2c0 2.9-2.1 5.1-5 5.1-2.4 0-4-1.3-5.2-3.4L4 11.6a1.2 1.2 0 0 1 2-1.3l.4.6"
-        stroke="currentColor"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export default function App() {
   const scrolled = useScrollProgress();
   const { theme, toggle } = useTheme();
-  const [note, setNote] = useState("");
 
   // A swipe moves one screen at a time — the hero, then each panel — the same
   // way the scroll does, so a gesture never lands somewhere the page cannot
@@ -99,11 +82,6 @@ export default function App() {
     window.scrollTo({ top: stops[next], behavior: "smooth" });
   };
 
-  const hand = useHandControl({
-    onSwipe: move,
-    onGesture: setNote,
-  });
-
   // Arrow keys are the gesture's keyboard twin, and the reason the pager buttons
   // below exist: every way of moving between screens is the same `move()`.
   useEffect(() => {
@@ -116,48 +94,6 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
-  // A recognised gesture shows for a moment and then the status line goes back
-  // to saying what the hands can do.
-  useEffect(() => {
-    if (!note) return;
-    const timer = window.setTimeout(() => setNote(""), 1800);
-    return () => window.clearTimeout(timer);
-  }, [note]);
-  // A gesture nobody can see is a gesture nobody can learn: the coach shows the
-  // motion, the meter fills as the palm travels, and "show me" performs one swipe.
-  // It disappears once a swipe has actually fired, or when it is dismissed.
-  const [coach, setCoach] = useState(() => {
-    try {
-      return localStorage.getItem("watched:hand-coach") !== "dismissed";
-    } catch {
-      return true;
-    }
-  });
-  const closeCoach = () => {
-    setCoach(false);
-    try {
-      localStorage.setItem("watched:hand-coach", "dismissed");
-    } catch {
-      /* private mode, storage disabled — the coach just comes back next time */
-    }
-  };
-  const showMe = () => {
-    setNote("→ next screen");
-    move("left");
-  };
-
-  // The live numbers behind the gestures, so a swipe that does not fire can be
-  // read off the screen instead of guessed at. Thresholds come from gestures.ts.
-  const { metrics } = hand;
-  const readout =
-    metrics.hand
-      ? `${metrics.fps} fps · ${metrics.open ? "open" : "closed"} · swipe ${metrics.travel.toFixed(2)} / ${SWIPE_TRAVEL}`
-      : metrics.stalls > 0
-        ? `${metrics.fps} fps · ${metrics.stalls} stalled frame${metrics.stalls === 1 ? "" : "s"}`
-        : metrics.errors > 0
-          ? `${metrics.fps} fps · ${metrics.errors} failed frame${metrics.errors === 1 ? "" : "s"}`
-          : `${metrics.fps} fps · no hand in frame`;
 
   return (
     <div className="site" data-scrolled={scrolled}>
@@ -204,80 +140,8 @@ export default function App() {
           >
             {theme === "dark" ? <Sun /> : <Moon />}
           </button>
-
-          <button
-            className={`hand${hand.enabled ? " hand--on" : ""}`}
-            type="button"
-            onClick={hand.toggle}
-            aria-pressed={hand.enabled}
-            aria-label={hand.enabled ? "Turn hand control off" : "Turn hand control on"}
-            title="Hand control"
-          >
-            <Hand />
-          </button>
         </div>
       </header>
-
-      <div
-        className={`hand-hud${hand.status === "off" ? " hand-hud--off" : ""}`}
-        role="status"
-        aria-live="polite"
-      >
-        <div className="hand-view" ref={hand.stageRef} aria-hidden="true" />
-        <div className="hand-hud-text">
-          <span className="hand-hud-line">
-            <span
-              className={`hand-dot${hand.status === "watching" ? " hand-dot--live" : ""}`}
-              aria-hidden="true"
-            />
-            {hand.status === "watching" ? "hands · on device" : "hand control"}
-          </span>
-          <span className="hand-hud-detail">{note || hand.message}</span>
-          {hand.enabled && <span className="hand-readout">{readout}</span>}
-        </div>
-
-        {coach && !hand.swiped && (
-        <aside className="hand-coach" aria-label="How to swipe">
-                  <div className="coach-track" aria-hidden="true">
-                    <span className="coach-arrow coach-arrow--left">←</span>
-                    <span className="coach-hand">
-                      <Hand />
-                    </span>
-                    <span className="coach-arrow coach-arrow--right">→</span>
-                  </div>
-
-                  <p className="coach-line">
-                    open palm · sweep it sideways
-                  </p>
-
-                  <div className="coach-meter" aria-hidden="true">
-                    <span
-                      className="coach-bar"
-                      style={{ width: `${Math.min(1, metrics.travel / SWIPE_TRAVEL) * 100}%` }}
-                    />
-                  </div>
-
-                  <div className="coach-foot">
-                    <span className="coach-figure">
-                      swipe {metrics.travel.toFixed(2)} / {SWIPE_TRAVEL}
-                    </span>
-                    <span className="coach-actions">
-                      <button type="button" className="coach-show" onClick={showMe}>
-                        show me
-                      </button>
-                      <button
-                        type="button"
-                        className="coach-close"
-                        onClick={closeCoach}
-                        aria-label="Hide the swipe guide"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  </div>
-                </aside>
-        )}
-      </div>
 
       <nav className="pager" aria-label="Move between screens">
         <button type="button" onClick={() => move("right")} aria-label="Previous screen">

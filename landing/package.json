@@ -5,12 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5174",
-    "build": "tsc --noEmit && vite build && npm run test:orb && npm run test:gesture",
+    "build": "tsc --noEmit && vite build && npm run test:orb",
     "preview": "vite preview --host 0.0.0.0 --port 5174",
-    "postinstall": "node scripts/vendor-hands.mjs",
-    "vendor:hands": "node scripts/vendor-hands.mjs",
     "test:orb": "node --experimental-strip-types --no-warnings src/site/camera.test.mjs",
-    "test:gesture": "node --experimental-strip-types --no-warnings src/site/gestures.test.mjs",
     "render:preview": "node scripts/render-preview.mjs"
   },
   "dependencies": {
@@ -18,7 +15,6 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@mediapipe/hands": "^0.4.1675469240",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",

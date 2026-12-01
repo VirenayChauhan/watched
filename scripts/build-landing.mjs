@@ -20,8 +20,13 @@ const landing = join(root, "landing");
 const dist = join(landing, "dist");
 const pub = join(root, "public");
 
-function run(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, stdio: "inherit", shell: process.platform === "win32" });
+function run(command, args, cwd, env = process.env) {
+  const result = spawnSync(command, args, {
+    cwd,
+    env,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
   if (result.status !== 0) {
     console.error(`\nlanding build failed: ${command} ${args.join(" ")}`);
     process.exit(result.status ?? 1);
@@ -33,13 +38,20 @@ if (!existsSync(join(landing, "package.json"))) {
   process.exit(1);
 }
 
-// Its own dependencies (React 19, Vite, MediaPipe hands). `install` rather than
-// `ci` so a warm node_modules is left alone; the lockfile is not rewritten.
-run("npm", ["install", "--no-package-lock", "--no-audit", "--no-fund"], landing);
+// Its own dependencies: React 19 in `dependencies`, Vite, TypeScript and
+// MediaPipe hands in `devDependencies`. Vercel runs builds with NODE_ENV=production,
+// which makes npm skip devDependencies by default — and then `tsc` cannot find
+// `vite/client` and the vendored hand model is never copied. Both flags below are
+// load-bearing for that reason.
+run("npm", ["install", "--include=dev", "--no-package-lock", "--no-audit", "--no-fund"], landing, {
+  ...process.env,
+  NODE_ENV: "development",
+});
 
 // The landing build also runs its two suites (geometry + gestures), so a broken
-// hero fails the product build instead of shipping.
-run("npm", ["run", "build"], landing);
+// hero fails the product build instead of shipping. Built as a production bundle
+// even though the install above ran in development mode.
+run("npm", ["run", "build"], landing, { ...process.env, NODE_ENV: "production" });
 
 if (!existsSync(join(dist, "index.html"))) {
   console.error("landing/dist/index.html is missing after the build");

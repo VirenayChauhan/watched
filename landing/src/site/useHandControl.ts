@@ -7,7 +7,7 @@ import { GestureTracker, type Landmark } from "./gestures";
  *
  * Nothing leaves the page. The video is drawn into a small self-view in the HUD
  * and into nothing else: the model reads frames, the tracker reads landmarks,
- * and what comes back out is "swipe left", "swipe right" and a zoom number. The
+ * and what comes back out is "swipe left" or "swipe right" — nothing else. The
  * self-view exists so the readout can be honest — when a gesture does not fire,
  * you can see whether the hand was found at all.
  *
@@ -25,8 +25,6 @@ export type HandMetrics = {
   fps: number;
   /** A hand is in the last result. */
   hand: boolean;
-  /** Thumb tip to index tip, in palm widths. Pinch below PINCH_GRIP. */
-  grip: number | null;
   /** Palm travel across the swipe window, in image widths. */
   travel: number;
   open: boolean;
@@ -41,7 +39,6 @@ export type HandMetrics = {
 const EMPTY_METRICS: HandMetrics = {
   fps: 0,
   hand: false,
-  grip: null,
   travel: 0,
   open: false,
   sends: 0,
@@ -66,7 +63,6 @@ type Options = {
 const FRAME_INTERVAL = 1000 / 24;
 
 /** Zoom the tracker reports, smoothed so the object does not stutter. */
-const ZOOM_EASE = 0.16;
 
 /** How long a hand can be missing before the HUD says so. */
 const QUIET_MS = 4200;
@@ -230,12 +226,7 @@ function waitForFrames(video: HTMLVideoElement, timeoutMs: number): Promise<void
  * coordinates handed in here are already mirrored — dots land under the hand the
  * way a mirror would show it.
  */
-function paintHand(
-  canvas: HTMLCanvasElement | null,
-  marks: Landmark[] | null,
-  gripped: boolean,
-  grip: number | null,
-) {
+function paintHand(canvas: HTMLCanvasElement | null, marks: Landmark[] | null) {
   const ctx = canvas?.getContext("2d");
   if (!canvas || !ctx) return;
 
@@ -274,36 +265,16 @@ function paintHand(
     ctx.fill();
   }
 
-  // The pinch: a ring that closes as the fingers do, so the zoom has a cause you
-  // can see instead of a number you have to trust.
-  if (gripped && grip !== null) {
-    const thumb = at(4);
-    const index = at(8);
-    ctx.beginPath();
-    ctx.arc(
-      (thumb.x + index.x) / 2,
-      (thumb.y + index.y) / 2,
-      6 + Math.max(0, 1 - grip) * 22,
-      0,
-      Math.PI * 2,
-    );
-    ctx.strokeStyle = "rgba(78, 240, 168, 0.85)";
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-  }
 }
 
 export function useHandControl({ onSwipe, onGesture }: Options) {
   const [status, setStatus] = useState<HandStatus>("off");
-  const [zoom, setZoom] = useState(1);
   const [message, setMessage] = useState("");
   const [metrics, setMetrics] = useState<HandMetrics>(EMPTY_METRICS);
   /** Has a swipe ever fired? The on-screen coach stops once it has. */
   const [swiped, setSwiped] = useState(false);
 
   const enabled = status === "starting" || status === "watching";
-  const zoomRef = useRef(1);
-  const targetZoom = useRef(1);
   const cleanup = useRef<(() => void) | null>(null);
   const callbacks = useRef({ onSwipe, onGesture });
   callbacks.current = { onSwipe, onGesture };
@@ -344,20 +315,14 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
     mount();
   });
 
-  /** Push the smoothed zoom into React at a rate the HUD can follow. */
-  const publishZoom = useRef(0);
-
   const stop = useCallback(() => {
     cleanup.current?.();
     cleanup.current = null;
     elementsRef.current?.video.remove();
     elementsRef.current?.canvas.remove();
     elementsRef.current = null;
-    targetZoom.current = 1;
-    zoomRef.current = 1;
     metricsRef.current = EMPTY_METRICS;
     setMetrics(EMPTY_METRICS);
-    setZoom(1);
     say("");
     setStatus("off");
   }, [say]);
@@ -365,7 +330,7 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
   const start = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       setStatus("unavailable");
-      say("this browser has no camera access — scroll and pinch still work");
+      say("this browser has no camera access — scroll still works");
       return;
     }
 
@@ -436,22 +401,20 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
         // of the screen — the same way a mirror, and every selfie camera, behaves.
         const landmarks = raw ? raw.map((point) => ({ x: 1 - point.x, y: point.y })) : null;
         const events = tracker.push(landmarks, performance.now());
-        targetZoom.current = tracker.target;
 
         const readout = tracker.readout;
         metricsRef.current = {
           ...metricsRef.current,
           hand: Boolean(landmarks),
-          grip: readout ? Number(readout.pinch.toFixed(3)) : null,
           travel: readout ? Number(readout.travel.toFixed(3)) : 0,
           open: readout ? readout.open : false,
         };
-        paintHand(canvas, landmarks, readout ? readout.gripped : false, metricsRef.current.grip);
+        paintHand(canvas, landmarks);
 
         if (!seenOnce) {
           seenOnce = true;
           setStatus("watching");
-          say("swipe to move, pinch to zoom");
+          say("swipe to move the page");
         }
 
         for (const event of events) {
@@ -459,8 +422,6 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
             setSwiped(true);
             callbacks.current.onSwipe(event.direction);
             callbacks.current.onGesture(event.direction === "left" ? "next →" : "← back");
-          } else if (event.kind === "pinch") {
-            callbacks.current.onGesture(`pinch ${event.zoom.toFixed(1)}×`);
           } else if (event.kind === "lost") {
             callbacks.current.onGesture("");
           }
@@ -484,13 +445,6 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
       const tick = async (now: number) => {
         if (stopped) return;
         frame = requestAnimationFrame(tick);
-
-        // Smooth the zoom every frame, and hand it to React a few times a second.
-        zoomRef.current += (targetZoom.current - zoomRef.current) * ZOOM_EASE;
-        if (now - publishZoom.current > 90) {
-          publishZoom.current = now;
-          setZoom(Number(zoomRef.current.toFixed(3)));
-        }
 
         // Publish the readout on its own clock, not the model's.
         if (now - published > 140) {
@@ -577,10 +531,10 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
       const denied = error instanceof DOMException && error.name === "NotAllowedError";
       say(
         denied
-          ? "camera permission was refused — scroll and pinch still work"
+          ? "camera permission was refused — scroll still works"
           : error instanceof Error
-            ? `${error.message} — scroll and pinch still work`
-            : "hand tracking did not start — scroll and pinch still work",
+            ? `${error.message} — scroll still works`
+            : "hand tracking did not start — scroll still works",
       );
     }
   }, [mount, say]);
@@ -592,5 +546,5 @@ export function useHandControl({ onSwipe, onGesture }: Options) {
 
   useEffect(() => () => cleanup.current?.(), []);
 
-  return { status, message, zoom, enabled, toggle, stageRef, metrics, swiped };
+  return { status, message, enabled, toggle, stageRef, metrics, swiped };
 }

@@ -41,8 +41,6 @@ export type SceneOptions = {
   /** Pointer tilt, already smoothed by the caller. */
   tiltX: number;
   tiltY: number;
-  /** Pinch zoom from hand control: 1 is the resting size. */
-  zoom?: number;
 };
 
 /** Reused across frames so a 60fps loop allocates nothing per point. */
@@ -185,7 +183,7 @@ function lensRing(radius: number, z: number, count = 72): Vec3[] {
 export function drawScene(
   ctx: CanvasRenderingContext2D,
   camera: CameraGeometry,
-  { width, height, progress, time, tiltX, tiltY, theme, zoom = 1 }: SceneOptions,
+  { width, height, progress, time, tiltX, tiltY, theme }: SceneOptions,
 ): void {
   const P = palette(theme);
   const { mesh, points, edges } = camera;
@@ -210,7 +208,7 @@ export function drawScene(
   const cy = height / 2 - progress * 40;
   // Holds the whole device in frame through the first screen, then blows past
   // the edges: the lattice state.
-  const scale = Math.min(width, height) * (0.4 + 0.8 * progress ** 1.7) * zoom;
+  const scale = Math.min(width, height) * (0.4 + 0.8 * progress ** 1.7);
 
   /** Object space → canvas, with the view depth kept for culling. */
   const project = (px: number, py: number, pz: number): [number, number, number] => {

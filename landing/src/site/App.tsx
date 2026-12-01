@@ -14,7 +14,7 @@ import {
 import { OrbCanvas } from "./OrbCanvas";
 import { useScrollProgress } from "./useScrollProgress";
 import { useHandControl } from "./useHandControl";
-import { PINCH_GRIP, SWIPE_TRAVEL } from "./gestures";
+import { SWIPE_TRAVEL } from "./gestures";
 import { useTheme } from "./useTheme";
 
 function ArrowLeft() {
@@ -166,8 +166,8 @@ export default function App() {
   // read off the screen instead of guessed at. Thresholds come from gestures.ts.
   const { metrics } = hand;
   const readout =
-    metrics.hand && metrics.grip !== null
-      ? `${metrics.fps} fps · pinch ${metrics.grip.toFixed(2)} < ${PINCH_GRIP} · swipe ${metrics.travel.toFixed(2)} ≥ ${SWIPE_TRAVEL}`
+    metrics.hand
+      ? `${metrics.fps} fps · ${metrics.open ? "open" : "closed"} · swipe ${metrics.travel.toFixed(2)} / ${SWIPE_TRAVEL}`
       : metrics.stalls > 0
         ? `${metrics.fps} fps · ${metrics.stalls} stalled frame${metrics.stalls === 1 ? "" : "s"}`
         : metrics.errors > 0
@@ -186,7 +186,7 @@ export default function App() {
 
   return (
     <div className="site" data-scrolled={scrolled}>
-      <OrbCanvas className="orb--stage" theme={theme} zoom={hand.zoom} />
+      <OrbCanvas className="orb--stage" theme={theme} />
       <div className="aura" aria-hidden="true" />
       <div className="vignette" aria-hidden="true" />
 

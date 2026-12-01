@@ -148,7 +148,9 @@ stylesheet:
 ## Hand control
 
 The hero can be driven without touching anything: an open hand swipes to the next
-screen, and pinching zooms the camera object.
+screen. Swipe is the only gesture — there is no pinch-zoom. A second gesture on the
+same hand is a second thing to get wrong, and "is this a swipe or a pinch" was part
+of why the controls were hard to learn.
 
 - **Off by default.** A camera on a marketing page is not something to start on
   its own. The hand button in the topbar starts it, the sun/moon button beside it
@@ -183,20 +185,16 @@ screen, and pinching zooms the camera object.
   a mouse or keyboard user never has to discover a camera gesture. They are hidden
   below 700px, where scrolling is the native gesture.
 - **The readout, in the HUD.** While hand control is on, the card prints the live
-  numbers next to the thresholds: `21 fps · pinch 0.48 < 0.7 · swipe 0.12 ≥ 0.15`.
-  A gesture that does not fire can then be read rather than guessed at — grip too
-  wide, or palm travel short of the line, or (the third case) `no hand in frame`.
+  numbers next to the threshold: `21 fps · open · swipe 0.12 / 0.15`. A gesture
+  that does not fire can then be read rather than guessed at — hand not open
+  enough, palm travel short of the line, or `no hand in frame`.
 - **Gestures.** `gestures.ts` is the whole vocabulary, as pure functions over 21
   landmarks, so it can be tested against synthetic hands with no camera and no
   model:
   - *Swipe*: an open hand (two or more straight fingers) crossing 0.15 image
     widths within 550ms, roughly horizontally, one per 700ms. Moves one screen —
     the hero, then each panel — the same stops the scroll has.
-  - *Pinch*: thumb tip to index tip, measured in palm widths so distance from
-    the lens does not matter. Closing it below 0.7 palm widths zooms from 0.9× to
-    1.65×; the hero follows along a smoothed value fed to `drawScene({ zoom })`,
-    and the ring drawn at the pinch point closes with it.
-  - A fist or a pinching hand never swipes, a slow drift is not a swipe, and the
+  - A fist never swipes, a slow drift is not a swipe, and the
     hand leaving the frame is reported once, after a beat, so a lost tracker does
     not wall the page off.
 - **The bundle has a second way in.** A `<script src>` has to be served as
@@ -210,13 +208,12 @@ screen, and pinching zooms the camera object.
   stalled and failed frames. So: no camera API, a refused permission, a camera
   that opens but never sends a frame, an asset that is not being served, a graph
   that will not warm up, a graph that stops answering, and a hand that is simply
-  not in shot all say so in the HUD — and scrolling plus the browser's own
-  pinch-zoom keep working throughout.
+  not in shot all say so in the HUD — and scrolling keeps working throughout.
 
 `npm run test:gesture` covers shape reading (open hand, fist, scale invariance,
-two-finger peace signs), the zoom curve, the readout, swipe direction, slow
-drift, vertical drags, thumb-and-finger cooldowns, and the lost-hand edge cases —
-15 checks.
+two-finger peace signs), that a pinch is inert and no longer blocks a swipe, the
+readout, swipe direction, slow drift, vertical drags, the cooldown, and the
+lost-hand edge cases — 13 checks.
 
 ## Seeing it without a browser
 

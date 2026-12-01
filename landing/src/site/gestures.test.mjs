@@ -5,10 +5,10 @@
  *
  * There is no camera in here and no MediaPipe: `handShape` and `GestureTracker`
  * take plain points, so the vocabulary can be tested by building hands that are
- * deliberately pinching, open, closed, far away, or moving.
+ * open, closed, far away, or moving.
  */
 import test from "node:test";
-import { GestureTracker, TIP, handShape, zoomForPinch } from "./gestures.ts";
+import { GestureTracker, TIP, handShape } from "./gestures.ts";
 
 const WRIST = 0;
 const MIDDLE_MCP = 9;
@@ -73,14 +73,12 @@ test("a hand with the fingers out reads as open, a fist does not", () => {
   if (fist.open) throw new Error("a fist is open");
 });
 
-test("a hand far from the lens measures the same as a hand close to it", () => {
-  const near = handShape(hand({ scale: 2.2, pinch: 0.5 }));
-  const far = handShape(hand({ scale: 0.6, pinch: 0.5 }));
+test("a hand far from the lens is read the same as a hand close to it", () => {
+  const near = handShape(hand({ scale: 2.2 }));
+  const far = handShape(hand({ scale: 0.6 }));
   if (!near || !far) throw new Error("no shape");
-  if (Math.abs(near.pinch - far.pinch) > 1e-6) {
-    throw new Error(`pinch depends on distance: ${near.pinch.toFixed(3)} vs ${far.pinch.toFixed(3)}`);
-  }
   if (near.fingers !== far.fingers) throw new Error("finger count depends on distance");
+  if (near.open !== far.open) throw new Error("openness depends on distance");
   if (!(near.palm > far.palm * 3)) throw new Error("palm was not scaled");
 });
 
@@ -89,21 +87,20 @@ test("missing or short landmark lists read as no hand", () => {
   if (handShape(hand().slice(0, 12)) !== null) throw new Error("a half hand is a hand");
 });
 
-/* ------------------------------------------------------------------- zoom */
+/* ------------------------------------------------------------ one gesture */
 
-test("pinching zooms in, letting go returns to rest", () => {
-  const closed = zoomForPinch(0.15);
-  const open = zoomForPinch(0.85);
-  if (!(closed > open)) throw new Error(`closed ${closed} is not closer than open ${open}`);
-  if (closed > 1.7 || closed < 1.6) throw new Error(`closed zoom is ${closed}`);
-  if (Math.abs(open - 0.9) > 0.001) throw new Error(`open zoom is ${open}`);
-  // Monotonic: every step of opening the fingers zooms out a little.
-  let previous = Infinity;
-  for (let pinch = 0; pinch <= 1.2; pinch += 0.05) {
-    const zoom = zoomForPinch(pinch);
-    if (zoom > previous + 1e-9) throw new Error("zoom is not monotonic");
-    previous = zoom;
+test("a pinch is just a hand now: no zoom, and it does not block a swipe", () => {
+  const tracker = new GestureTracker();
+  const events = sweep(tracker, [
+    [hand({ x: 0.3, pinch: 0.25 }), 0],
+    [hand({ x: 0.45, pinch: 0.25 }), 130],
+    [hand({ x: 0.6, pinch: 0.25 }), 260],
+  ]);
+  if (events.some((event) => event.kind !== "swipe")) {
+    throw new Error(`a pinch still reports ${events.map((event) => event.kind).join(", ")}`);
   }
+  const swipes = events.filter((event) => event.kind === "swipe");
+  if (swipes.length !== 1) throw new Error(`${swipes.length} swipes from a thumb-and-index hand`);
 });
 
 /* ------------------------------------------------------------------ swipe */
@@ -173,28 +170,6 @@ test("a second swipe inside the cooldown is ignored", () => {
   if (swipes.length !== 1) throw new Error(`${swipes.length} swipes inside one cooldown`);
 });
 
-/* ------------------------------------------------------------------ pinch */
-
-test("pinching reports a zoom the page can follow", () => {
-  const tracker = new GestureTracker();
-  const tight = sweep(tracker, [[hand({ pinch: 0.3 }), 0]]).filter((e) => e.kind === "pinch");
-  const loose = sweep(tracker, [[hand({ pinch: 0.35 }), 20]]).filter((e) => e.kind === "pinch");
-  if (tight.length !== 1 || loose.length !== 1) throw new Error("a pinch did not report");
-  if (!(tight[0].zoom > 1.2)) throw new Error(`a closed pinch zoomed to ${tight[0].zoom}`);
-  if (!(loose[0].zoom < tight[0].zoom)) throw new Error("opening the pinch did not zoom out");
-});
-
-test("a pinching hand does not also swipe", () => {
-  const tracker = new GestureTracker();
-  const events = sweep(tracker, [
-    [hand({ x: 0.3, pinch: 0.3 }), 0],
-    [hand({ x: 0.45, pinch: 0.3 }), 130],
-    [hand({ x: 0.6, pinch: 0.3 }), 260],
-  ]);
-  if (events.some((event) => event.kind === "swipe")) throw new Error("a pinch swiped");
-  if (!events.some((event) => event.kind === "pinch")) throw new Error("no pinch reported");
-});
-
 /* ------------------------------------------------------------------- lost */
 
 test("a hand leaving the frame is reported once, after a beat", () => {
@@ -244,8 +219,8 @@ test("the readout reports the numbers behind a gesture, then goes quiet", () => 
   const readout = tracker.readout;
   const shape = handShape(first);
   if (!readout || !shape) throw new Error("no readout with a hand in the frame");
-  if (Math.abs(readout.pinch - shape.pinch) > 1e-9) {
-    throw new Error(`readout pinch ${readout.pinch} is not the measured ${shape.pinch}`);
+  if (readout.fingers !== shape.fingers) {
+    throw new Error(`readout counted ${readout.fingers} fingers, the shape ${shape.fingers}`);
   }
   if (!readout.open) throw new Error("an open hand is not open in the readout");
 

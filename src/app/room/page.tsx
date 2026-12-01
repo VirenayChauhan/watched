@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HandControl } from "@/components/HandControl";
 import { SiteHeader } from "@/components/SiteHeader";
 import { RoomJoinForm } from "@/components/RoomJoinForm";
 import { ArrowRight, Eye, Server, ShieldCheck } from "@/components/icons";
@@ -95,6 +96,10 @@ export default async function RoomIndexPage() {
           </div>
         </div>
       </div>
+
+      {/* A server page cannot hand a function to a client component, so the
+          swipe defaults to "page this document" inside HandControl. */}
+      <HandControl hint="swipe to move through the page" />
     </main>
   );
 }

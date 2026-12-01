@@ -25,7 +25,7 @@ works without it (the console falls back to simulation and says so).
 | `/` | **The front door.** The landing page: a Vite-built scroll site served from the same deployment (see [the landing page](#the-landing-page)). |
 | `/guard` | **The product.** Synthetic payroll/medical document behind a live face counter. Blur-on-intrusion, incident log, payload inspector, pairing code, policy controls, keyboard demo triggers — and a **close session** that actually closes it. |
 | `/room` | Join a room by code (or pick a recent session). |
-| `/room/[code]` | **The second screen.** Live face count + sparkline, shield state, incident log, policy controls, remote kill switch, pairing QR, and a literal dump of everything that monitor can see. |
+| `/room/[code]` | **The second screen.** Live face count + sparkline, shield state, incident log, policy controls, remote kill switch, pairing QR, and a literal dump of everything that monitor can see. Optional hand control: swipe to page through it. |
 | `/report/[code]` | Post-session report: incidents, shielded time, detection→blur latency, event table, privacy receipt, JSON/CSV export. |
 | `/product` | The long-form version of the pitch, if you want the words without the scroll effects. |
 | `/api/*` | The fullstack layer (see [API](#api)). |
@@ -77,6 +77,25 @@ camera on a marketing page is not something to start on its own, and nothing run
 `landing/README.md` has the details, including the wasm-glue trap: without
 `hands_solution_wasm_bin.js`, MediaPipe does not throw — `send()` simply never answers, and the
 console reads `0 fps` forever.
+
+### Hand control on the rooms
+
+`/room` and `/room/[code]` carry the same control, because a monitor is exactly the screen you
+want to drive while standing back from the keyboard: the button sits bottom right, the HUD bottom
+left, and it is off until you press it.
+
+- **A swipe pages the dashboard**, by most of a screen and never off either end, in the same
+  direction sense as the landing page. A room has no scroll stops for a swipe to land on, so this
+  is the honest mapping: `src/lib/pageSwipe.ts` is pure maths about `scrollTop`, and it is tested
+  (`npm run test:hand`) rather than eyeballed.
+- **The camera pipeline is the app's own copy** of the landing page's —
+  `src/hooks/useHandGestures.ts` and `src/lib/gestures.ts` — because the landing page is a
+  separate Vite build and the two trees cannot import from each other. A copy that drifts is
+  worse than no copy, so `npm run test:hand` feeds identical synthetic hands to both trackers
+  and fails if the events, the shape readings, or the thresholds differ by anything at all.
+- **`HandControl` defaults its own swipe behaviour.** A server component cannot hand a function
+  to a client component, so `onSwipe` is optional and falls back to "page this document" inside
+  the component; a client parent can still pass its own handler.
 
 ---
 
@@ -315,6 +334,7 @@ npm run test:shield   # 8 tests for the engage/release machine (pure function)
 npm run test:ui       # 13 tests for the buttons' fallbacks (popups, clipboard, downloads)
 npm run test:store    # 12 tests for the Postgres adapter, against real Postgres (PGlite)
 npm run test:doc      # 14 tests for opening a local document: routing + what leaves the tab
+npm run test:hand     # 11 tests: gesture parity with the landing page, swipe paging
 npm run build         # production build
 npm run verify        # all of the above
 

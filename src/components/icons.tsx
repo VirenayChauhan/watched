@@ -269,3 +269,23 @@ export function Github(props: IconProps) {
     </svg>
   );
 }
+
+/** A hand, for hand control. Same path as the landing page's button. */
+export function Hand(props: IconProps) {
+  return (
+    <svg
+      width={17}
+      height={17}
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M6.4 8.6V4.9a1.15 1.15 0 0 1 2.3 0v3.5m0 0V3.6a1.15 1.15 0 0 1 2.3 0v4.8m0 0V4.6a1.15 1.15 0 0 1 2.3 0v5.2m0 0V7.1a1.15 1.15 0 0 1 2.3 0v5.2c0 2.9-2.1 5.1-5 5.1-2.4 0-4-1.3-5.2-3.4L4 11.6a1.2 1.2 0 0 1 2-1.3l.4.6" />
+    </svg>
+  );
+}

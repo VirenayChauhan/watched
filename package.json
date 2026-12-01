@@ -13,10 +13,11 @@
     "postinstall": "node scripts/vendor-mediapipe.mjs",
     "smoke": "node scripts/smoke.mjs",
     "test:shield": "node --experimental-strip-types --no-warnings scripts/shield-machine.test.mjs",
-    "verify": "npm run typecheck && npm run test:shield && npm run test:ui && npm run test:doc && npm run test:store && npm run build",
+    "verify": "npm run typecheck && npm run test:shield && npm run test:ui && npm run test:doc && npm run test:store && npm run test:hand && npm run build",
     "test:ui": "node --experimental-strip-types --no-warnings scripts/browser-actions.test.mjs",
     "test:doc": "node --experimental-strip-types --no-warnings scripts/local-doc.test.mjs",
     "test:store": "node --experimental-strip-types --no-warnings --import ./scripts/dev/alias-hook.mjs scripts/postgres-store.test.mjs",
+    "test:hand": "node --experimental-strip-types --no-warnings scripts/hand-control.test.mjs",
     "db:check": "node scripts/db-check.mjs"
   },
   "dependencies": {

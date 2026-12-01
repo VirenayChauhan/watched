@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BRAND,
   CTA_LIGHT,
@@ -13,6 +13,7 @@ import {
 } from "./content";
 import { OrbCanvas } from "./OrbCanvas";
 import { useScrollProgress } from "./useScrollProgress";
+import { useHandControl } from "./useHandControl";
 import { useTheme } from "./useTheme";
 
 function ArrowLeft() {
@@ -62,6 +63,20 @@ function Moon() {
   );
 }
 
+function Hand() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M6.4 8.6V4.9a1.15 1.15 0 0 1 2.3 0v3.5m0 0V3.6a1.15 1.15 0 0 1 2.3 0v4.8m0 0V4.6a1.15 1.15 0 0 1 2.3 0v5.2m0 0V7.1a1.15 1.15 0 0 1 2.3 0v5.2c0 2.9-2.1 5.1-5 5.1-2.4 0-4-1.3-5.2-3.4L4 11.6a1.2 1.2 0 0 1 2-1.3l.4.6"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function Heart({ filled }: { filled: boolean }) {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
@@ -79,6 +94,37 @@ function Heart({ filled }: { filled: boolean }) {
 export default function App() {
   const scrolled = useScrollProgress();
   const { theme, toggle } = useTheme();
+  const [note, setNote] = useState("");
+
+  // A swipe moves one screen at a time — the hero, then each panel — the same
+  // way the scroll does, so a gesture never lands somewhere the page cannot
+  // otherwise go.
+  const move = (direction: "left" | "right") => {
+    const stops = [0];
+    for (const panel of Array.from(document.querySelectorAll<HTMLElement>("main .panel"))) {
+      stops.push(panel.getBoundingClientRect().top + window.scrollY);
+    }
+    const here = window.scrollY + 8;
+    let index = 0;
+    stops.forEach((top, i) => {
+      if (here >= top - 8) index = i;
+    });
+    const next = Math.min(stops.length - 1, Math.max(0, index + (direction === "left" ? 1 : -1)));
+    window.scrollTo({ top: stops[next], behavior: "smooth" });
+  };
+
+  const hand = useHandControl({
+    onSwipe: move,
+    onGesture: setNote,
+  });
+
+  // A recognised gesture shows for a moment and then the status line goes back
+  // to saying what the hands can do.
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(""), 1800);
+    return () => window.clearTimeout(timer);
+  }, [note]);
   const [likes, setLikes] = useState(77);
   const [liked, setLiked] = useState(false);
 
@@ -91,7 +137,7 @@ export default function App() {
 
   return (
     <div className="site" data-scrolled={scrolled}>
-      <OrbCanvas className="orb--stage" theme={theme} />
+      <OrbCanvas className="orb--stage" theme={theme} zoom={hand.zoom} />
       <div className="aura" aria-hidden="true" />
       <div className="vignette" aria-hidden="true" />
 
@@ -147,8 +193,27 @@ export default function App() {
           >
             {theme === "dark" ? <Sun /> : <Moon />}
           </button>
+
+          <button
+            className={`hand${hand.enabled ? " hand--on" : ""}`}
+            type="button"
+            onClick={hand.toggle}
+            aria-pressed={hand.enabled}
+            aria-label={hand.enabled ? "Turn hand control off" : "Turn hand control on"}
+            title="Hand control"
+          >
+            <Hand />
+          </button>
         </div>
       </header>
+
+      {hand.status !== "off" && (
+        <p className="hand-hud" role="status">
+          <span className={`hand-dot${hand.status === "watching" ? " hand-dot--live" : ""}`} aria-hidden="true" />
+          {hand.status === "watching" ? "hands" : "hand control"}
+          <span className="hand-hud-detail">{note || hand.message}</span>
+        </p>
+      )}
 
       <div className="labels" aria-hidden="true">
         {LABELS.map((label) => (

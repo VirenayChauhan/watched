@@ -276,6 +276,85 @@ a {
   display: block;
 }
 
+/* Hand control: the same pill as the theme switch, and a status line that only
+   exists while the camera is on. */
+.hand {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.hand:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+
+.hand:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+
+.hand--on {
+  color: var(--blue);
+  border-color: rgba(45, 69, 255, 0.5);
+  background: rgba(45, 69, 255, 0.12);
+}
+
+.hand-hud {
+  position: fixed;
+  left: 20px;
+  bottom: 18px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  backdrop-filter: blur(10px);
+}
+
+.hand-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.hand-dot--live {
+  background: var(--hot);
+  animation: hand-pulse 2.4s ease-in-out infinite;
+}
+
+.hand-hud-detail {
+  color: var(--ink);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+@keyframes hand-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
 /* The old page is not cross-faded with the new one: the new one is clipped to a
    circle that grows out of the button, so the swap reads as one surface being
    wiped away. Both default animations are turned off so this can be animated by
@@ -529,9 +608,16 @@ main {
 }
 
 @media (max-width: 560px) {
-  .theme {
+  .theme,
+  .hand {
     width: 34px;
     height: 34px;
+  }
+
+  .hand-hud {
+    bottom: 12px;
+    left: 12px;
+    font-size: 9px;
   }
 
   .wordmark {
@@ -564,6 +650,10 @@ main {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .hand-dot--live {
+    animation: none;
   }
 
   .cta-blue {

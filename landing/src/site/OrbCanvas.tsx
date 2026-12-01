@@ -19,15 +19,21 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 export function OrbCanvas({
   className = "",
   theme = "dark",
+  zoom = 1,
 }: {
   className?: string;
   theme?: Theme;
+  zoom?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // The frame loop is started once and reads the palette from here, so a theme
   // change recolours the next frame instead of tearing the loop down.
   const themeRef = useRef<Theme>(theme);
   themeRef.current = theme;
+  // Pinch zoom arrives from hand control several times a second; the loop reads
+  // it here so a prop change never restarts the animation.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
   const redraw = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -80,6 +86,7 @@ export function OrbCanvas({
         tiltX,
         tiltY,
         theme: themeRef.current,
+        zoom: zoomRef.current,
       });
 
       if (!reduced) frame = window.requestAnimationFrame(draw);

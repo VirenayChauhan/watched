@@ -4,7 +4,7 @@ Two independent pages in one Vite app.
 
 | Route | Page |
 | --- | --- |
-| `/` | **Watched** — dark, scroll-driven hero: a wireframe webcam behind pinned type that turns, outlines itself, and becomes the lattice |
+| `/` | **Watched** — scroll-driven hero in dark or light: a wireframe webcam behind pinned type that turns, outlines itself and becomes the lattice, with optional hand control |
 | `/marketeam.html` | **Marketeam** — light marketing-talent hero: typewriter headline, orbiting avatars, logo ticker |
 
 ```bash
@@ -12,7 +12,9 @@ cd landing
 npm install
 npm run dev      # http://localhost:5174  (Marketeam at /marketeam.html)
 npm run build    # typecheck + both pages into dist/ + orb geometry tests
-npm run test:orb # the camera geometry checks on their own
+npm run test:orb      # the camera geometry checks on their own
+npm run test:gesture  # the hand-control checks, against synthetic hands
+npm run vendor:hands  # re-copy MediaPipe's hands files into public/
 ```
 
 ---
@@ -104,6 +106,39 @@ stylesheet:
   and a `clip-path` animation on `::view-transition-new(root)`. Browsers without
   view transitions, and anyone with reduced motion turned on, get the swap with
   no sweep at all.
+
+## Hand control
+
+The hero can be driven without touching anything: an open hand swipes to the next
+screen, and pinching zooms the camera object.
+
+- **Off by default.** A camera on a marketing page is not something to start on
+  its own. The hand button in the topbar starts it, the sun/moon button beside it
+  does the same for the theme, and nothing runs until you press.
+- **On device.** `useHandControl.ts` gets a 640×480 stream, feeds it to
+  MediaPipe's hands solution from files we serve ourselves (`scripts/vendor-hands.mjs`
+  copies them out of `@mediapipe/hands` into `public/hands`, which is git-ignored
+  like the guard's face model), and never puts the video in the document. No
+  frame leaves the page — the same promise the panels below make.
+- **Gestures.** `gestures.ts` is the whole vocabulary, as pure functions over 21
+  landmarks, so it can be tested against synthetic hands with no camera and no
+  model:
+  - *Swipe*: an open hand crossing 0.2 image widths within 420ms, roughly
+    horizontally, one per 900ms. Moves one screen — the hero, then each panel —
+    the same stops the scroll has.
+  - *Pinch*: thumb tip to index tip, measured in palm widths so distance from
+    the lens does not matter. Closing it zooms from 0.9× to 1.65×; the hero
+    follows along a smoothed value fed to `drawScene({ zoom })`.
+  - A fist or a pinching hand never swipes, a slow drift is not a swipe, and the
+    hand leaving the frame is reported once, after a beat, so a lost tracker does
+    not wall the page off.
+- **Failures are quiet.** No camera, a refused permission, or a model that will
+  not load all end in the status chip saying so, with scrolling and pinch-to-zoom
+  the browser's own still working.
+
+`npm run test:gesture` covers shape reading (open hand, fist, scale invariance),
+the zoom curve, swipe direction, slow drift, vertical drags, thumb-and-finger
+cooldowns, and the lost-hand edge cases.
 
 ## Seeing it without a browser
 

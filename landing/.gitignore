@@ -1,3 +1,7 @@
 
 # headless canvas output
 preview/
+
+# Vendored MediaPipe hands assets, copied from node_modules on install
+public/hands/*
+!public/hands/.gitkeep

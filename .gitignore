@@ -1,0 +1,34 @@
+node_modules
+.next
+out
+build
+*.log
+.env
+.env*.local
+.DS_Store
+next-env.d.ts
+tsconfig.tsbuildinfo
+.vercel
+
+# Vendored MediaPipe binaries are copied from node_modules on install
+public/mediapipe/*
+!public/mediapipe/.gitkeep
+
+# Desktop shell build output (the Electron app lives in desktop/)
+/desktop/dist
+/desktop/release
+/desktop/app-server
+
+# Local artifacts
+/tmp
+/test-results
+/.playwright
+
+# The landing page is its own Vite app; it is built into public/ at deploy time
+# (scripts/build-landing.mjs) and served at / by next.config.ts.
+/landing/dist
+/landing/node_modules
+/public/index.html
+/public/marketeam.html
+/public/assets
+/public/hands

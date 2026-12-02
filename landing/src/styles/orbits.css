@@ -1,0 +1,218 @@
+/* The visualisation: four rings, one disc, nine people orbiting. */
+
+.hero-right {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: calc(720px * var(--circles-scale));
+  height: calc(720px * var(--circles-scale));
+  animation: scale-in 1.2s var(--ease) 0.3s both;
+}
+
+.circles-frame {
+  width: 720px;
+  height: 720px;
+  transform: scale(var(--circles-scale));
+  transform-origin: center center;
+}
+
+.circles {
+  position: relative;
+  width: 720px;
+  height: 720px;
+}
+
+/* ------------------------------------------------------------------ rings */
+
+.orbit {
+  position: absolute;
+  top: calc(50% - var(--orbit-size) / 2);
+  left: calc(50% - var(--orbit-size) / 2);
+  width: var(--orbit-size);
+  height: var(--orbit-size);
+  z-index: 2;
+}
+
+/* 1px gradient stroke, painted then masked out of the middle. */
+.orbit-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(217, 161, 255, 0) 0%,
+    rgba(217, 161, 255, 1) 43%,
+    rgba(217, 161, 255, 0) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.orbit-spin {
+  position: absolute;
+  inset: 0;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.orbit-spin--cw {
+  animation-name: orbit-cw;
+  animation-duration: var(--orbit-duration);
+}
+
+.orbit-spin--ccw {
+  animation-name: orbit-ccw;
+  animation-duration: var(--orbit-duration);
+}
+
+@keyframes orbit-cw {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbit-ccw {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+/* ---------------------------------------------------------------- avatars */
+
+/* Place the rider: out along the ring, at a fixed angle. */
+.avatar-slot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: rotate(var(--angle)) translateX(var(--radius));
+}
+
+/* Same period, opposite direction: the ring turns, the face does not. */
+.avatar-spin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  animation: avatar-counter var(--spin-duration) linear infinite reverse;
+}
+
+@keyframes avatar-counter {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.avatar-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+  background: #1a1626;
+  animation-name: avatar-fly-in;
+  animation-duration: 0.9s;
+  animation-timing-function: var(--ease);
+  animation-fill-mode: both;
+  will-change: transform, filter, opacity;
+}
+
+@keyframes avatar-fly-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.3) rotate(-180deg);
+    filter: blur(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+    filter: blur(0);
+  }
+}
+
+.avatar-img[data-glow="purple"] {
+  box-shadow:
+    0 0 0 3px rgba(160, 104, 255, 0.5),
+    0 20px 46px -16px rgba(160, 104, 255, 0.95);
+}
+
+.avatar-img[data-glow="yellow"] {
+  box-shadow:
+    0 0 0 3px rgba(255, 194, 75, 0.5),
+    0 20px 46px -16px rgba(255, 194, 75, 0.95);
+}
+
+.avatar-img[data-glow="pink"] {
+  box-shadow:
+    0 0 0 3px rgba(255, 110, 199, 0.5),
+    0 20px 46px -16px rgba(255, 110, 199, 0.95);
+}
+
+.avatar-img[data-glow="blue"] {
+  box-shadow:
+    0 0 0 3px rgba(95, 168, 255, 0.5),
+    0 20px 46px -16px rgba(95, 168, 255, 0.95);
+}
+
+.avatar-img[data-glow="orange"] {
+  box-shadow:
+    0 0 0 3px rgba(255, 154, 82, 0.5),
+    0 20px 46px -16px rgba(255, 154, 82, 0.95);
+}
+
+/* ----------------------------------------------------------------- centre */
+
+.orbit-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  width: 353px;
+  height: 353px;
+  margin: -176.5px 0 0 -176.5px;
+  border-radius: 50%;
+  border: 1px solid rgba(217, 161, 255, 0.55);
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 40px 90px -50px rgba(6, 2, 24, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  text-align: center;
+}
+
+.orbit-count {
+  font-family: var(--font-display);
+  font-size: 64px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -2px;
+  color: var(--night);
+  font-variant-numeric: tabular-nums;
+}
+
+.orbit-plus {
+  color: var(--accent);
+}
+
+.orbit-label {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(6, 2, 24, 0.72);
+}

@@ -1,0 +1,70 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  max-width: 1920px;
+  margin: 0 auto;
+  padding: 24px 64px;
+  animation: fade-down 0.8s var(--ease) both;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 48px;
+}
+
+.logo img {
+  height: 32px;
+  width: auto;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+/* Underline grows out of the left edge on hover. */
+.nav-link,
+.login-link {
+  position: relative;
+  font-size: 15px;
+  font-weight: 400;
+  color: #000000;
+  padding-bottom: 3px;
+}
+
+.login-link {
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.nav-link::after,
+.login-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s ease;
+}
+
+.nav-link:hover::after,
+.nav-link:focus-visible::after,
+.login-link:hover::after,
+.login-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}

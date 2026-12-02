@@ -1,0 +1,27 @@
+{
+  "name": "marketeam-landing",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5174",
+    "build": "tsc --noEmit && vite build && npm run test:orb",
+    "preview": "vite preview --host 0.0.0.0 --port 5174",
+    "test:orb": "node --experimental-strip-types --no-warnings src/site/camera.test.mjs",
+    "render:preview": "node scripts/render-preview.mjs"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

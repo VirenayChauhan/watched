@@ -1,0 +1,236 @@
+/* ==========================================================================
+   Marketeam — landing
+   Pure CSS animation: no animation library, no runtime layout math. The only
+   JS is the typewriter and the counter.
+   ========================================================================== */
+
+@property --border-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+:root {
+  --accent: #a068ff;
+  --ink: #000000;
+  --paper: #ffffff;
+  --night: #060218;
+  --night-2: #070319;
+  --body: #0a0a0a;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Urbanist", "Inter", sans-serif;
+  --circles-scale: 1;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-body);
+  background: var(--body);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  text-decoration: none;
+}
+
+/* The page. One background image, full viewport, everything on top of it. */
+.app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background: url("https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260624_111401_56af5012-2263-45d3-849a-8688084d7c2a.png&w=1280&q=85")
+    center center / cover no-repeat;
+}
+
+.hero {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+  width: 100%;
+  max-width: 1920px;
+  margin: 0 auto;
+  padding: 0 64px;
+}
+
+/* ------------------------------------------------------------- animations */
+
+@keyframes fade-down {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes rotate-border {
+  to {
+    --border-angle: 360deg;
+  }
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn-border-wrap {
+  position: relative;
+  display: inline-flex;
+  border-radius: 50px;
+  isolation: isolate;
+}
+
+.btn-border-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 53px;
+  padding: 3px;
+  background: conic-gradient(
+    from var(--border-angle),
+    #a068ff,
+    #070319,
+    #a068ff,
+    #070319,
+    #a068ff
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: rotate-border 3s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pill {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 26px;
+  border-radius: 50px;
+  background: #000000;
+  color: var(--paper);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+  overflow: hidden;
+  transition: color 0.3s var(--ease);
+}
+
+/* The fill that slides in on hover. */
+.pill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform: translateX(-100%);
+  transition: transform 0.4s var(--ease);
+  z-index: 0;
+}
+
+.pill:hover::after,
+.pill:focus-visible::after {
+  transform: translateX(0);
+}
+
+.pill-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.pill-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* The hero's primary action: dark, larger, and the fill arrives from the right. */
+.pill--project {
+  padding: 14px 28px;
+  background: var(--night);
+  color: var(--paper);
+  font-size: 16px;
+}
+
+.pill--project::after {
+  transform: translateX(100%);
+}
+
+.pill--project:hover::after,
+.pill--project:focus-visible::after {
+  transform: translateX(0);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 50px;
+}
+
+/* ------------------------------------------------------ reduced motion care */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

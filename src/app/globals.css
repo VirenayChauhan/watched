@@ -13,7 +13,7 @@
 :root {
   --bg: #050507;
   --bg-2: #08090e;
-  --panel: #0a0c11;
+  --panel: rgba(11, 14, 24, 0.72);
   --panel-solid: #0a0c11;
   --panel-raised: #0e1017;
 
@@ -40,8 +40,9 @@
   --blue-text: #8ea3ff;
   --blue-soft: rgba(45, 69, 255, 0.16);
 
-  --aura-a: rgba(40, 62, 190, 0.42);
-  --aura-b: rgba(16, 22, 74, 0.16);
+  --aura-a: rgba(40, 62, 190, 0.5);
+  --aura-b: rgba(16, 22, 74, 0.22);
+  --aura-blue: rgba(45, 69, 255, 0.16);
   --vignette: rgba(0, 0, 0, 0.5);
 
   /* Square by default: 3px is a hint of a corner, not a rounded card. */
@@ -95,8 +96,18 @@ body::before {
   z-index: -2;
   pointer-events: none;
   background:
+    /* vignette, on top: the frame of the stage */
     radial-gradient(125% 95% at 50% 44%, transparent 44%, var(--vignette) 100%),
-    radial-gradient(70% 78% at 50% 116%, var(--aura-a) 0%, var(--aura-b) 46%, transparent 74%);
+    /* the landing page's pool, exactly where it sits there — a wide ellipse of
+       blue rising from the bottom edge, fading through a deep navy */
+    radial-gradient(
+      62% 100% at 50% 100%,
+      var(--aura-a) 0%,
+      var(--aura-b) 45%,
+      transparent 76%
+    ),
+    /* and a cool wash from the top, so the black at the other end is not dead */
+    radial-gradient(120% 72% at 50% -10%, var(--aura-blue), transparent 70%);
 }
 
 /* A fine engineering grid over the top, fading out at the edges. The landing page
@@ -1444,7 +1455,9 @@ h4 {
   flex: 1;
   border-radius: var(--radius);
   border: 1px solid var(--line);
-  background: var(--panel);
+  /* The one opaque surface on the page: it is a document, and a document does not
+     take its colour from the room's lighting. */
+  background: #07080d;
   box-shadow: 0 40px 80px -50px #000;
   overflow: hidden;
   display: flex;

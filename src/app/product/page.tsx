@@ -367,8 +367,8 @@ export default async function HomePage() {
       <footer className="footer">
         <div className="container footer-inner">
           <div className="row" style={{ gap: 12 }}>
-            <span className="brand" style={{ fontSize: 13.5 }}>
-              <span className="brand-mark" style={{ width: 20, height: 20, borderRadius: 6 }}>
+            <span className="brand" style={{ fontSize: 11 }}>
+              <span className="brand-mark" style={{ width: 20, height: 20 }}>
                 <ShieldCheck style={{ width: 12, height: 12 }} />
               </span>
               Watched

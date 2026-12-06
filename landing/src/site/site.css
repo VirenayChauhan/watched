@@ -162,6 +162,7 @@ a{
   justify-content: space-between;
   gap: 16px;
   padding: 16px 20px;
+  min-width: 0;
 }
 
 .brand{
@@ -497,8 +498,28 @@ main{
 /* ------------------------------------------------------------- responsive */
 
 @media (max-width: 900px){
+  /* Same rule as the product: the nav keeps its place in the row and scrolls
+     rather than being dropped. It is the only route to the console and the room
+     monitor from a phone that has not read the small print. */
   .nav{
+    position: static;
+    transform: none;
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 16px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar{
     display: none;
+  }
+
+  .nav a{
+    padding: 8px 0;
+    white-space: nowrap;
   }
 
   .headline{
@@ -515,23 +536,25 @@ main{
 }
 
 @media (max-width: 700px){
-  /* Touch screens scroll natively and the HUD owns the bottom edge. */
+  /* Touch screens scroll natively, and the bottom edge belongs to the thumb. */
   .pager{
     display: none;
+  }
+
+  /* "Try it live" is duplicated by the hero CTA and by the nav's Live demo entry;
+     on a phone its width is worth more to the nav. */
+  .cta-light{
+    display: none;
+  }
+
+  .actions{
+    min-width: 0;
   }
 }
 
 @media (max-width: 560px){
-  
-
-  
-
-  /* A phone in portrait has no room for a card: the self-view shrinks and the
-     readout wraps under the status instead of running off the edge. */
-  
-
-  
-
+  /* The wordmark is the first thing to go: the nav needs the width more, and the
+     hero says the name soon enough. */
   .wordmark{
     display: none;
   }

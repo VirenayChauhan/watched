@@ -73,7 +73,11 @@ html {
 }
 
 body {
-  background: var(--bg);
+  /* Deliberately no background: html owns the ground, and a body-filling
+     background paints *over* the fixed ::before/::after layers — negative
+     z-index children sit above the canvas but behind their parent's background.
+     Painting it here is what made every glow on this page invisible. */
+  background: transparent;
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -2519,8 +2523,33 @@ html[data-shield="on"] .shield-card {
   .doc-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* The nav does not vanish on a phone: it drops to its own row and scrolls
+     sideways. A page you cannot reach from a phone is a page that does not
+     exist, and the room monitor is the whole second half of this product. */
+  .site-header-inner {
+    height: auto;
+    padding: 10px 0 0;
+    row-gap: 6px;
+    flex-wrap: wrap;
+  }
   .nav {
+    order: 3;
+    width: 100%;
+    gap: 18px;
+    padding: 0 0 2px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .nav::-webkit-scrollbar {
     display: none;
+  }
+  .nav-link {
+    padding: 8px 0 10px;
+    white-space: nowrap;
+  }
+  .nav-link[data-active="true"]::after {
+    bottom: 4px;
   }
   .hero h1 {
     letter-spacing: -0.03em;

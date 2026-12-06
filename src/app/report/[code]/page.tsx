@@ -133,7 +133,7 @@ export default async function ReportPage({ params }: { params: Promise<{ code: s
             <span className="eyebrow">session report · derived telemetry only</span>
             <h1>
               {session.label}
-              <span className="mono" style={{ color: "var(--mint)", marginLeft: 12, fontSize: "0.6em", letterSpacing: "0.12em" }}>
+              <span className="mono" style={{ color: "var(--accent)", marginLeft: 12, fontSize: "0.6em", letterSpacing: "0.12em" }}>
                 {session.code}
               </span>
             </h1>
@@ -287,7 +287,7 @@ export default async function ReportPage({ params }: { params: Promise<{ code: s
           <aside className="side">
             <section className="panel">
               <div className="panel-head">
-                <span className="panel-title" style={{ color: "var(--mint)" }}>
+                <span className="panel-title" style={{ color: "var(--accent)" }}>
                   <Lock style={{ width: 13, height: 13 }} />
                   privacy receipt
                 </span>

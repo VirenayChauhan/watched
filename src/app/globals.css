@@ -3,8 +3,8 @@
    The landing page's stage, carried through the product: one near-black ground,
    ink, hairlines instead of shadows, square corners instead of pills, and a
    single electric blue that only appears where something is interactive.
-   Mint / amber / red are still the product's semantics — protected, attention,
-   exposure — but they are painted sharper: flat fills, 1px rules, no glow that
+   Blue / amber / red are the product's semantics — protected, attention,
+   exposure — and they are painted sharper: flat fills, 1px rules, no glow that
    reads as decoration.
    Everything about the shield is CSS: one attribute flips the blurred state,
    which is why the reaction is faster than a React re-render.
@@ -25,8 +25,12 @@
   --muted: #939baa;
   --label: rgba(206, 214, 232, 0.66);
 
-  --mint: #4ef0a8;
-  --mint-soft: rgba(78, 240, 168, 0.12);
+  /* The signal colour. Green was the first instinct — "protected" — but a
+     saturated mint at these sizes reads as neon, and the landing page's only
+     accent is blue. Protected is blue now; exposure is still red. */
+  --accent: #8ea3ff;
+  --accent-strong: #2d45ff;
+  --accent-soft: rgba(45, 69, 255, 0.16);
   --amber: #ffb84d;
   --amber-soft: rgba(255, 184, 77, 0.12);
   --red: #ff5d6c;
@@ -82,9 +86,14 @@ body {
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.6;
-  letter-spacing: -0.006em;
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  /* Never let the browser fake a weight: the variable font has every stop, and
+     a synthesised bold smears the hairlines this design is made of. */
+  font-synthesis: none;
+  font-optical-sizing: auto;
   min-height: 100dvh;
   position: relative;
   overflow-x: hidden;
@@ -135,8 +144,8 @@ a {
 }
 
 ::selection {
-  background: var(--mint);
-  color: #04120c;
+  background: var(--accent-strong);
+  color: #ffffff;
 }
 
 h1,
@@ -152,8 +161,9 @@ h2,
 h3,
 h4 {
   font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -0.03em;
+  font-weight: 560;
+  letter-spacing: -0.038em;
+  font-optical-sizing: auto;
 }
 
 /* ---------------------------------------------------------------- primitives */
@@ -167,6 +177,7 @@ h4 {
 
 .eyebrow {
   font-family: var(--font-mono);
+  font-weight: 500;
   font-size: 10px;
   letter-spacing: 0.24em;
   text-transform: uppercase;
@@ -243,6 +254,7 @@ h4 {
 }
 
 .panel-title {
+  font-weight: 500;
   font-size: 10px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -266,6 +278,7 @@ h4 {
   padding: 3px 8px;
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
+  font-weight: 500;
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -276,9 +289,9 @@ h4 {
 }
 
 .pill-safe {
-  color: var(--mint);
-  border-color: rgba(78, 240, 168, 0.35);
-  background: var(--mint-soft);
+  color: var(--accent);
+  border-color: rgba(142, 163, 255, 0.35);
+  background: var(--accent-soft);
 }
 
 .pill-warn {
@@ -491,8 +504,8 @@ h4 {
   border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
-  background: var(--mint);
-  color: #04150e;
+  background: var(--accent-strong);
+  color: #ffffff;
   flex: none;
 }
 
@@ -511,7 +524,8 @@ h4 {
   position: relative;
   padding: 6px 0;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-weight: 500;
+  font-size: 10px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--label);
@@ -569,16 +583,16 @@ h4 {
 .hero h1 {
   font-family: var(--font-display);
   font-size: clamp(40px, 5.8vw, 76px);
-  line-height: 0.99;
-  letter-spacing: -0.037em;
-  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.044em;
+  font-weight: 560;
   margin: 18px 0 20px;
   text-wrap: balance;
 }
 
 .hero h1 em {
   font-style: normal;
-  color: var(--mint);
+  color: var(--accent);
   position: relative;
 }
 
@@ -665,7 +679,7 @@ h4 {
 }
 
 .demo-line.accent {
-  background: rgba(78, 240, 168, 0.36);
+  background: rgba(142, 163, 255, 0.36);
 }
 
 .demo-amount {
@@ -698,8 +712,8 @@ h4 {
   padding: 9px 14px;
   border-radius: 4px;
   background: rgba(5, 7, 11, 0.86);
-  border: 1px solid rgba(78, 240, 168, 0.45);
-  color: var(--mint);
+  border: 1px solid rgba(142, 163, 255, 0.45);
+  color: var(--accent);
   font-family: var(--font-mono);
   font-size: 11.5px;
   letter-spacing: 0.12em;
@@ -732,9 +746,9 @@ h4 {
 
 .face-chip[data-on="true"] {
   border-style: solid;
-  border-color: rgba(78, 240, 168, 0.6);
-  background: var(--mint-soft);
-  color: var(--mint);
+  border-color: rgba(142, 163, 255, 0.6);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .face-chip[data-intruder="true"] {
@@ -767,9 +781,9 @@ h4 {
 
 .section-head h2 {
   font-size: clamp(28px, 3.4vw, 44px);
-  letter-spacing: -0.032em;
-  line-height: 1.06;
-  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  font-weight: 555;
   margin-bottom: 12px;
   text-wrap: balance;
 }
@@ -794,7 +808,7 @@ h4 {
 .step-num {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--mint);
+  color: var(--accent);
   letter-spacing: 0.16em;
 }
 
@@ -832,7 +846,7 @@ h4 {
 }
 
 .trust-list[data-tone="always"] li svg {
-  color: var(--mint);
+  color: var(--accent);
 }
 
 .trust-list svg {
@@ -861,7 +875,7 @@ h4 {
 }
 
 .codeblock .s {
-  color: var(--mint);
+  color: var(--accent);
 }
 
 .codeblock .n {
@@ -914,7 +928,7 @@ h4 {
   font-family: var(--font-mono);
   font-size: 13px;
   letter-spacing: 0.14em;
-  color: var(--mint);
+  color: var(--accent);
 }
 
 /* --------------------------------------------------------------- guard shell */
@@ -957,9 +971,9 @@ h4 {
 }
 
 .hand-toggle--on {
-  color: var(--mint);
-  border-color: rgba(78, 240, 168, 0.32);
-  background: var(--mint-soft);
+  color: var(--accent);
+  border-color: rgba(142, 163, 255, 0.32);
+  background: var(--accent-soft);
 }
 
 /* The compact bar: for a screen that already shows the camera and is dense
@@ -1012,9 +1026,9 @@ h4 {
 }
 
 .hand-bar-toggle--on {
-  color: var(--mint);
-  background: var(--mint-soft);
-  border-color: rgba(78, 240, 168, 0.32);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: rgba(142, 163, 255, 0.32);
 }
 
 .hand-bar-text {
@@ -1135,7 +1149,7 @@ h4 {
 }
 
 .hand-dot--live {
-  background: var(--mint);
+  background: var(--accent);
   animation: hand-pulse 2.4s ease-in-out infinite;
 }
 
@@ -1580,8 +1594,8 @@ h4 {
 }
 
 .doc-stage[data-dropping="true"] .doc-frame {
-  border-color: var(--mint);
-  box-shadow: 0 0 0 3px var(--mint-soft), var(--shadow);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow);
 }
 
 .doc-drop {
@@ -1595,7 +1609,7 @@ h4 {
   padding: 26px;
   text-align: center;
   border-radius: var(--radius);
-  border: 1px dashed var(--mint);
+  border: 1px dashed var(--accent);
   background: rgba(5, 7, 11, 0.84);
   color: var(--ink);
 }
@@ -1644,7 +1658,7 @@ html[data-shield="on"] .guard-surface {
       transparent 1px,
       transparent 4px
     ),
-    radial-gradient(circle at 50% 40%, rgba(78, 240, 168, 0.07), rgba(5, 7, 11, 0.88) 62%);
+    radial-gradient(circle at 50% 40%, rgba(142, 163, 255, 0.07), rgba(5, 7, 11, 0.88) 62%);
   backdrop-filter: blur(6px);
 }
 
@@ -1656,13 +1670,13 @@ html[data-shield="on"] .shield-veil {
 .shield-card {
   width: min(430px, calc(100% - 40px));
   border-radius: 4px;
-  border: 1px solid rgba(78, 240, 168, 0.34);
+  border: 1px solid rgba(142, 163, 255, 0.34);
   background: linear-gradient(170deg, rgba(14, 22, 20, 0.97), rgba(7, 11, 10, 0.98));
   padding: 26px 26px 22px;
   text-align: center;
   box-shadow:
     0 40px 100px -40px rgba(0, 0, 0, 0.95),
-    0 0 0 1px rgba(78, 240, 168, 0.08),
+    0 0 0 1px rgba(142, 163, 255, 0.08),
     inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transform: translateY(6px) scale(0.985);
   transition: transform 0.16s ease;
@@ -1679,9 +1693,9 @@ html[data-shield="on"] .shield-card {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: var(--mint);
-  border: 1px solid rgba(78, 240, 168, 0.45);
-  background: var(--mint-soft);
+  color: var(--accent);
+  border: 1px solid rgba(142, 163, 255, 0.45);
+  background: var(--accent-soft);
   position: relative;
 }
 
@@ -1690,7 +1704,7 @@ html[data-shield="on"] .shield-card {
   position: absolute;
   inset: -7px;
   border-radius: 50%;
-  border: 1px solid rgba(78, 240, 168, 0.32);
+  border: 1px solid rgba(142, 163, 255, 0.32);
   animation: ring 2.4s ease-out infinite;
 }
 
@@ -1845,9 +1859,9 @@ html[data-shield="on"] .shield-card {
 
 .face-dots .slot[data-on="true"] {
   border-style: solid;
-  border-color: rgba(78, 240, 168, 0.5);
-  background: var(--mint-soft);
-  color: var(--mint);
+  border-color: rgba(142, 163, 255, 0.5);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .face-dots .slot[data-intruder="true"] {
@@ -1941,7 +1955,7 @@ html[data-shield="on"] .shield-card {
 }
 
 .timeline-item[data-tone="safe"] .timeline-msg b {
-  color: var(--mint);
+  color: var(--accent);
 }
 
 .timeline-empty {
@@ -1984,7 +1998,7 @@ html[data-shield="on"] .shield-card {
 
 .payload .ph em {
   font-style: normal;
-  color: var(--mint);
+  color: var(--accent);
 }
 
 .toggle-row {
@@ -2021,13 +2035,13 @@ html[data-shield="on"] .shield-card {
 }
 
 .switch[data-on="true"] {
-  background: rgba(78, 240, 168, 0.3);
-  border-color: rgba(78, 240, 168, 0.5);
+  background: rgba(142, 163, 255, 0.3);
+  border-color: rgba(142, 163, 255, 0.5);
 }
 
 .switch[data-on="true"]::after {
   transform: translateX(17px);
-  background: var(--mint);
+  background: var(--accent);
 }
 
 /* Document contents */
@@ -2131,7 +2145,7 @@ html[data-shield="on"] .shield-card {
 }
 
 .doc-line[data-emphasis="true"] .v {
-  color: var(--mint);
+  color: var(--accent);
 }
 
 .doc-notes {
@@ -2315,7 +2329,7 @@ html[data-shield="on"] .shield-card {
 
 .range {
   width: 100%;
-  accent-color: var(--mint);
+  accent-color: var(--accent);
   background: transparent;
 }
 
@@ -2437,9 +2451,9 @@ html[data-shield="on"] .shield-card {
 }
 
 .kind-tag[data-tone="safe"] {
-  color: var(--mint);
-  border-color: rgba(78, 240, 168, 0.32);
-  background: var(--mint-soft);
+  color: var(--accent);
+  border-color: rgba(142, 163, 255, 0.32);
+  background: var(--accent-soft);
 }
 
 .kind-tag[data-tone="warn"] {

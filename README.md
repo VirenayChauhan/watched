@@ -52,8 +52,9 @@ sweeps a clip-path out of the button, and a scroll-driven turn from wireframe to
 
 The product and the front door are drawn with the same hand: near-black `#050507` ground, ink, 1px
 hairlines where other apps put shadows, 3px corners instead of pills, and one electric blue
-(`#2d45ff`) that only ever means "interactive". Mint, amber and red survive because they carry
-meaning — protected, attention, exposure — but they are painted flat, without glow.
+(`#2d45ff`) that only ever means "interactive". Blue, amber and red carry the status meanings —
+protected, attention, exposure — painted flat, without glow. The mint this product started with
+is gone: at 10px on black it reads as a highlighter, not as a signal.
 
 Type is the landing page's trio, self-hosted through `@fontsource-variable` so no page load asks
 Google for anything: **Inter Tight** for display (headline weight carried by size, not bold),

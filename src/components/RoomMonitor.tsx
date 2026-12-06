@@ -80,7 +80,7 @@ function Sparkline({ samples }: { samples: Sample[] }) {
       <polyline
         points={points.join(" ")}
         fill="none"
-        stroke={alert ? "var(--amber)" : "var(--mint)"}
+        stroke={alert ? "var(--amber)" : "var(--accent)"}
         strokeWidth="0.9"
         vectorEffect="non-scaling-stroke"
         strokeLinejoin="round"
@@ -296,7 +296,7 @@ export function RoomMonitor({ initial }: { initial: SessionSnapshot }) {
                   </div>
                   <div
                     className="mono"
-                    style={{ fontSize: 15, color: shielded ? "var(--mint)" : "var(--ink-2)" }}
+                    style={{ fontSize: 15, color: shielded ? "var(--accent)" : "var(--ink-2)" }}
                   >
                     {shielded ? "blurred" : "visible"}
                   </div>

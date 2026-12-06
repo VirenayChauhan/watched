@@ -166,7 +166,7 @@ export function RoomMonitor({ initial }: { initial: SessionSnapshot }) {
         const dataUrl = await mod.default.toDataURL(url, {
           margin: 1,
           width: 320,
-          color: { dark: "#05070b", light: "#ffffff" },
+          color: { dark: "#050507", light: "#ffffff" },
         });
         if (!cancelled) setQr(dataUrl);
       } catch {

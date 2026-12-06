@@ -134,7 +134,7 @@ export default async function HomePage() {
                 <div className="panel-body">
                   <div className="spread">
                     <span className="step-num">{step.n}</span>
-                    <span style={{ color: "var(--mint)" }}>{step.icon}</span>
+                    <span style={{ color: "var(--accent)" }}>{step.icon}</span>
                   </div>
                   <h3>{step.title}</h3>
                   <p>{step.body}</p>
@@ -190,7 +190,7 @@ export default async function HomePage() {
               <div className="panel">
                 <div className="panel-body">
                   <div className="spread" style={{ marginBottom: 12 }}>
-                    <span className="panel-title" style={{ color: "var(--mint)" }}>
+                    <span className="panel-title" style={{ color: "var(--accent)" }}>
                       <Lock style={{ width: 13, height: 13 }} /> stays in the browser
                     </span>
                   </div>
@@ -285,7 +285,7 @@ export default async function HomePage() {
               <div className="panel-body">
                 <div className="empty-state">
                   No sessions yet.{" "}
-                  <Link href="/guard" style={{ color: "var(--mint)" }}>
+                  <Link href="/guard" style={{ color: "var(--accent)" }}>
                     Arm the guard
                   </Link>{" "}
                   to create the first one — it takes one click and a camera permission.
@@ -367,8 +367,8 @@ export default async function HomePage() {
       <footer className="footer">
         <div className="container footer-inner">
           <div className="row" style={{ gap: 12 }}>
-            <span className="brand" style={{ fontSize: 13.5 }}>
-              <span className="brand-mark" style={{ width: 20, height: 20, borderRadius: 6 }}>
+            <span className="brand" style={{ fontSize: 11 }}>
+              <span className="brand-mark" style={{ width: 20, height: 20 }}>
                 <ShieldCheck style={{ width: 12, height: 12 }} />
               </span>
               Watched

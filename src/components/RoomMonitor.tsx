@@ -80,7 +80,7 @@ function Sparkline({ samples }: { samples: Sample[] }) {
       <polyline
         points={points.join(" ")}
         fill="none"
-        stroke={alert ? "var(--amber)" : "var(--mint)"}
+        stroke={alert ? "var(--amber)" : "var(--accent)"}
         strokeWidth="0.9"
         vectorEffect="non-scaling-stroke"
         strokeLinejoin="round"
@@ -166,7 +166,7 @@ export function RoomMonitor({ initial }: { initial: SessionSnapshot }) {
         const dataUrl = await mod.default.toDataURL(url, {
           margin: 1,
           width: 320,
-          color: { dark: "#05070b", light: "#ffffff" },
+          color: { dark: "#050507", light: "#ffffff" },
         });
         if (!cancelled) setQr(dataUrl);
       } catch {
@@ -296,7 +296,7 @@ export function RoomMonitor({ initial }: { initial: SessionSnapshot }) {
                   </div>
                   <div
                     className="mono"
-                    style={{ fontSize: 15, color: shielded ? "var(--mint)" : "var(--ink-2)" }}
+                    style={{ fontSize: 15, color: shielded ? "var(--accent)" : "var(--ink-2)" }}
                   >
                     {shielded ? "blurred" : "visible"}
                   </div>

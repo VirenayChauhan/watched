@@ -63,7 +63,7 @@ export function ReportExport({ code, block = false }: { code: string; block?: bo
           style={{
             fontSize: 11,
             margin: 0,
-            color: tone === "danger" ? "var(--red)" : tone === "warn" ? "var(--amber)" : "var(--mint)",
+            color: tone === "danger" ? "var(--red)" : tone === "warn" ? "var(--amber)" : "var(--accent)",
           }}
         >
           {status}

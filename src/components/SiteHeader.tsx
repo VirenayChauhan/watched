@@ -4,10 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ShieldCheck } from "@/components/icons";
 
+/**
+ * Every page the product has, in the header. `/product` used to be reachable only
+ * from the front door's own copy, which made "how it works" invisible to anyone
+ * who had already walked into the console.
+ */
 const LINKS = [
   { href: "/", label: "Overview" },
   { href: "/guard", label: "Guard" },
   { href: "/room", label: "Room" },
+  { href: "/product", label: "How it works" },
 ];
 
 export function SiteHeader({ right }: { right?: React.ReactNode }) {

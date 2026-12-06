@@ -67,7 +67,7 @@ export default async function RoomIndexPage() {
               <div className="panel-body">
                 <div className="empty-state">
                   No sessions yet.{" "}
-                  <Link href="/guard" style={{ color: "var(--mint)" }}>
+                  <Link href="/guard" style={{ color: "var(--accent)" }}>
                     Arm the guard
                   </Link>{" "}
                   first.

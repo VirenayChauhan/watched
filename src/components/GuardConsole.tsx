@@ -1142,7 +1142,7 @@ export function GuardConsole() {
                 </div>
                 <div className="kv">
                   <span>current state</span>
-                  <span className="v" style={{ color: shield === "shielded" ? "var(--mint)" : "var(--ink-2)" }}>
+                  <span className="v" style={{ color: shield === "shielded" ? "var(--accent)" : "var(--ink-2)" }}>
                     {shield === "shielded" ? "shielded" : "clear"}
                   </span>
                 </div>
@@ -1179,7 +1179,7 @@ export function GuardConsole() {
                   <span>screen capture</span>
                   <span
                     className="v"
-                    style={{ color: desktopStatus.captureProtection ? "var(--mint)" : "var(--amber)" }}
+                    style={{ color: desktopStatus.captureProtection ? "var(--accent)" : "var(--amber)" }}
                   >
                     {desktopStatus.captureProtection
                       ? "blocked"

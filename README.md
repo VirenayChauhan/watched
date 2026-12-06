@@ -48,6 +48,22 @@ The page itself: a camera object drawn on one canvas (`landing/src/site/scene.ts
 a 3D mesh, no WebGL), microtext instrument labels scattered over it, a dark/light switch that
 sweeps a clip-path out of the button, and a scroll-driven turn from wireframe to solid.
 
+## One visual language
+
+The product and the front door are drawn with the same hand: near-black `#050507` ground, ink, 1px
+hairlines where other apps put shadows, 3px corners instead of pills, and one electric blue
+(`#2d45ff`) that only ever means "interactive". Blue, amber and red carry the status meanings —
+protected, attention, exposure — painted flat, without glow. The mint this product started with
+is gone: at 10px on black it reads as a highlighter, not as a signal.
+
+Type is the landing page's trio, self-hosted through `@fontsource-variable` so no page load asks
+Google for anything: **Inter Tight** for display (headline weight carried by size, not bold),
+**Inter** for body, **JetBrains Mono** at `0.14em`–`0.24em` tracking for every instrument label.
+Every small label on the product pages is the landing page's label: 10px mono, uppercase, tracked.
+
+This is why `globals.css` opens with tokens and why almost nothing in it is a component-local
+colour. Change `--radius`, `--blue` or `--label` and the whole product moves with the front door.
+
 ## Hand control: the document, not the page
 
 `/guard` carries hand control, and it drives the **document**: a swipe turns a page of the guarded
